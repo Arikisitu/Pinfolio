@@ -2,7 +2,7 @@
 
 **3.0 · Red Lily** — Download Pinterest media in Chrome or Brave and send selected pins to a Notion database you control.
 
-[Download the extension ZIP](https://github.com/Arikisitu/Pinfolio/releases/latest/download/Pinfolio.zip) · [Connect Notion](#connect-notion) · [Privacy](PRIVACY.md)
+[Download the extension ZIP](https://github.com/Arikisitu/Pinfolio/archive/refs/tags/v3.0.0.zip) · [Connect Notion](#connect-notion) · [Privacy](PRIVACY.md)
 
 This unpacked extension runs locally. It has no subscriptions, trial timer, registrations, license checks, daily quotas or paid features. It requires no Pin Kit account or software. Keep the extracted folder to continue using this version. Pinterest and browser updates may affect compatibility.
 
