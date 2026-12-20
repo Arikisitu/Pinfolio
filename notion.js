@@ -1,0 +1,315 @@
+// All authenticated requests stay in trusted extension contexts.
+const NS = (() => {
+  const base = "https://api.notion.com/v1/";
+  const version = "2025-09-03";
+  const pause = (ms) => new Promise((r) => setTimeout(r, ms));
+  const boardName = (s) =>
+    String(s || "Inbox")
+      .trim()
+      .replace(/\s*,\s*/g, " · ")
+      .slice(0, 95) || "Inbox";
+  const norm = (s) => boardName(s).toLowerCase();
+  const text = (s, link) => ({
+    type: "text",
+    text: {
+      content: String(s).slice(0, 1900),
+      ...(link ? { link: { url: link } } : {}),
+    },
+  });
+  const rich = (s) => ({ rich_text: [text(s)] });
+  const plain = (p) =>
+    p?.rich_text?.map((t) => t.plain_text || t.text?.content).join("") || "";
+  const poster = (s) =>
+    s?.match(/\/([a-f0-9]{32})\.\w+(?:\?|$)/i)?.[1].toLowerCase();
+  const safeImage = (u) => {
+    try {
+      const x = new URL(u);
+      if (
+        x.protocol === "https:" &&
+        x.hostname === "i.pinimg.com" &&
+        !x.username &&
+        !x.password &&
+        !x.port &&
+        x.href.length <= 1900
+      )
+        return x.href;
+    } catch {}
+  };
+  const schema = {
+    Name: "title",
+    "Pin ID": "rich_text",
+    Board: "select",
+    "Pinterest Link": "url",
+    "Image URL": "url",
+    "Board ID": "rich_text",
+    "RSS Board": "rich_text",
+    Saved: "date",
+    Description: "rich_text",
+    Type: "select",
+    "Video reference": "url",
+    "Pinterest Widget": "url",
+    "Post link added": "url",
+  };
+  function parseId(value) {
+    const s = value.trim().split(/[?#]/)[0].replace(/\/$/, "");
+    const id = s.match(
+      /([0-9a-f]{8}-?[0-9a-f]{4}-?[0-9a-f]{4}-?[0-9a-f]{4}-?[0-9a-f]{12})$/i,
+    )?.[1];
+    if (!id)
+      throw Error(
+        "Paste the full Notion database or page link, or the 32-character ID.",
+      );
+    return id.replaceAll("-", "");
+  }
+  function checkSchema(source) {
+    const props = source.properties || {};
+    const missing = [
+      "Name",
+      "Pin ID",
+      "Board",
+      "Pinterest Link",
+      "Image URL",
+    ].filter((k) => props[k]?.type !== schema[k]);
+    if (missing.length)
+      throw Error(
+        "Check the database property types for " +
+          missing.join(", ") +
+          ". You can also create a new Pins database.",
+      );
+    return source;
+  }
+  let next = 0;
+  async function request(token, path, body) {
+    const canRetry = !body || path.endsWith("/query");
+    for (let attempt = 0; attempt < 4; attempt++) {
+      const now = Date.now(),
+        at = Math.max(now, next);
+      next = at + 360;
+      if (at > now) await pause(at - now);
+      let r;
+      try {
+        r = await fetch(base + path, {
+          method: body ? "POST" : "GET",
+          credentials: "omit",
+          redirect: "error",
+          headers: {
+            "Notion-Version": version,
+            Authorization: "Bearer " + token,
+            "Content-Type": "application/json",
+          },
+          body: body ? JSON.stringify(body) : undefined,
+          signal: AbortSignal.timeout(22000),
+        });
+      } catch {
+        if (canRetry && attempt < 2) continue;
+        throw Error(
+          "Notion connection interrupted. Recheck the database before retrying.",
+        );
+      }
+      if (r.status === 429 || (r.status >= 500 && canRetry)) {
+        if (attempt < 3) {
+          await pause(
+            Math.max(1, Number(r.headers.get("Retry-After")) || 2 ** attempt) *
+              1000,
+          );
+          continue;
+        }
+      }
+      if (!r.ok) {
+        const msg =
+          {
+            401: "Notion rejected this connection secret. Reconnect in settings.",
+            403: "Notion access denied. Check read and insert permissions.",
+            404: "Notion could not find this destination. Add the connection to the database or parent page.",
+            400: "Notion rejected the properties or link. Check the database schema.",
+            429: "Notion is busy. Retry shortly.",
+          }[r.status] ||
+          "Notion returned HTTP " +
+            r.status +
+            ". Check the destination before retrying.";
+        const e = Error(msg);
+        e.status = r.status;
+        throw e;
+      }
+      return await r.json();
+    }
+  }
+  async function connect(token, link, mode) {
+    if (!token || /\s/.test(token))
+      throw Error("Enter your Notion connection secret.");
+    const id = parseId(link);
+    let source, db;
+    if (mode === "new") {
+      const properties = Object.fromEntries(
+        Object.entries(schema).map(([k, v]) => [
+          k,
+          { [v]: v === "select" ? { options: [] } : {} },
+        ]),
+      );
+      db = await request(token, "databases", {
+        parent: { type: "page_id", page_id: id },
+        title: [text("Pins")],
+        initial_data_source: { properties },
+      });
+    } else {
+      try {
+        source = await request(token, "data_sources/" + id);
+      } catch (e) {
+        if (![400, 404].includes(e.status)) throw e;
+        db = await request(token, "databases/" + id);
+      }
+    }
+    if (db) {
+      if (db.data_sources?.length !== 1)
+        throw Error("Use a single data source ID from the database settings.");
+      source = await request(token, "data_sources/" + db.data_sources[0].id);
+    }
+    checkSchema(source);
+    await request(token, "data_sources/" + source.id + "/query", {
+      page_size: 1,
+    });
+    return {
+      token,
+      id: source.id,
+      name: source.title?.map((x) => x.plain_text).join("") || "Pins",
+      url: db?.url || source.url || "",
+    };
+  }
+  function card(s, pin, board, identity) {
+    const id = pin.id,
+      link = "https://www.pinterest.com/pin/" + id + "/",
+      widget = "https://assets.pinterest.com/ext/embed.html?id=" + id;
+    const img = safeImage(pin.cover),
+      description = pin.description?.trim(),
+      title =
+        pin.title?.trim() ||
+        description?.slice(0, 130) ||
+        (id.startsWith("e1_") ? board + " · " + id.slice(-7) : "Pin " + id);
+    const props = {
+      Name: { title: [text(title)] },
+      Board: { select: { name: board } },
+      "Pin ID": rich(id),
+      "Pinterest Link": { url: link },
+    };
+    const add = (k, v) => {
+      if (s.properties[k]?.type === schema[k]) props[k] = v;
+    };
+    if (img) props["Image URL"] = { url: img };
+    if (identity.id) add("Board ID", rich(identity.id));
+    add("RSS Board", rich(identity.alias || board));
+    add("Saved", { date: { start: new Date().toISOString().slice(0, 10) } });
+    if (description) add("Description", rich(description));
+    add("Type", {
+      select: {
+        name: pin.video ? "Video" : pin.video === false ? "Image" : "Pin",
+      },
+    });
+    if (pin.video) add("Video reference", { url: link });
+    if (/^\d+$/.test(id)) add("Pinterest Widget", { url: widget });
+    add("Post link added", { url: link });
+    const para = (val, u) => ({
+      object: "block",
+      type: "paragraph",
+      paragraph: { rich_text: [text(val, u)] },
+    });
+    const children = [
+      para(
+        pin.video ? "Watch video on Pinterest" : "Open original Pinterest post",
+        link,
+      ),
+    ];
+    if (description && description !== title) children.push(para(description));
+    if (/^\d+$/.test(id))
+      children.push({ object: "block", type: "embed", embed: { url: widget } });
+    return {
+      parent: { type: "data_source_id", data_source_id: s.id },
+      properties: props,
+      children,
+      ...(img ? { cover: { type: "external", external: { url: img } } } : {}),
+    };
+  }
+  async function sync(
+    config,
+    batches,
+    notify = () => {},
+    check = async () => {},
+  ) {
+    const api = (path, body) => request(config.token, path, body);
+    const s = checkSchema(await api("data_sources/" + config.id));
+    const known = new Set(),
+      aliases = new Map();
+    const keys = (name, id, img) =>
+      [id && "id:" + id, poster(img) && "image:" + poster(img)]
+        .filter(Boolean)
+        .map((k) => JSON.stringify([norm(name), k]));
+    let cursor;
+    do {
+      await check();
+      const page = await api("data_sources/" + config.id + "/query", {
+        page_size: 100,
+        ...(cursor ? { start_cursor: cursor } : {}),
+      });
+      for (const row of page.results) {
+        const p = row.properties,
+          b = p.Board?.select?.name;
+        if (!b) continue;
+        const identity = {
+          name: b,
+          id: plain(p["Board ID"]),
+          alias: plain(p["RSS Board"]),
+        };
+        for (const n of [b, identity.alias].filter(Boolean)) {
+          if (!aliases.has(norm(n)) || identity.id)
+            aliases.set(norm(n), identity);
+          const id =
+            plain(p["Pin ID"]) ||
+            p["Pinterest Link"]?.url?.match(
+              /\/pin\/(\d+|e1_[A-Za-z0-9_-]{20,200})/,
+            )?.[1];
+          keys(n, id, p["Image URL"]?.url).forEach((k) => known.add(k));
+        }
+      }
+      cursor = page.has_more ? page.next_cursor : null;
+      if (page.has_more && !cursor)
+        throw Error("Incomplete duplicate check. Retry sync.");
+    } while (cursor);
+    const stats = {
+      added: 0,
+      skipped: 0,
+      errors: [],
+      completed: 0,
+      total: batches.reduce((n, x) => n + x.pins.length, 0),
+    };
+    for (const batch of batches) {
+      const identity = aliases.get(norm(batch.board)) || {};
+      const board = identity.name || boardName(batch.board);
+      for (const pin of batch.pins) {
+        await check();
+        if (!/^(?:\d{1,32}|e1_[A-Za-z0-9_-]{20,200})$/.test(pin.id))
+          throw Error("Invalid Pinterest pin ID.");
+        const tags = keys(board, pin.id, safeImage(pin.cover));
+        if (tags.some((t) => known.has(t))) stats.skipped++;
+        else {
+          try {
+            const result = await api("pages", card(s, pin, board, identity));
+            if (!result?.id)
+              throw Error("Notion did not confirm the new page.");
+            tags.forEach((t) => known.add(t));
+            stats.added++;
+          } catch (e) {
+            if (e.status !== 400)
+              throw Error(e.message + " " + stats.added + " added so far.");
+            stats.errors.push({
+              link: "https://www.pinterest.com/pin/" + pin.id + "/",
+              message: e.message,
+            });
+          }
+        }
+        stats.completed++;
+        await notify(stats);
+      }
+    }
+    return stats;
+  }
+  return { sync, connect, boardName, parseId, card, request };
+})();

@@ -1,0 +1,273 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Pinfolio · Notion settings</title>
+    <link rel="icon" href="32.png" />
+    <style>
+      :root {
+        color-scheme: light dark;
+        --bg: light-dark(#fff8f8, #181015);
+        --card: light-dark(white, #241c21);
+        --ink: light-dark(#251921, #fff5f8);
+        --sub: light-dark(#705e65, #cbbdc1);
+        --line: light-dark(#eedde1, #503a43);
+        --red: light-dark(#bc002b, #ff98ad);
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        background: var(--bg);
+        font: 15px/1.55 system-ui;
+        color: var(--ink);
+      }
+      main {
+        width: min(94vw, 710px);
+        margin: 40px auto 68px;
+      }
+      header {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        font-weight: 740;
+        font-size: 22px;
+        letter-spacing: -0.6px;
+      }
+      header span {
+        font-size: 12px;
+        letter-spacing: 0.5px;
+        color: var(--red);
+        margin-left: auto;
+      }
+      h1 {
+        font-size: clamp(26px, 5vw, 36px);
+        letter-spacing: -1.4px;
+        margin: 26px 0 0;
+      }
+      h2 {
+        font-size: 19px;
+        margin: 0 0 9px;
+        letter-spacing: -0.4px;
+      }
+      p,
+      ol {
+        color: var(--sub);
+        margin: 6px 0 16px;
+      }
+      ol {
+        padding-left: 22px;
+      }
+      li {
+        margin: 8px 0;
+      }
+      section {
+        background: var(--card);
+        border-radius: 22px;
+        padding: 24px;
+        margin-top: 16px;
+        border: 1px solid var(--line);
+        box-shadow: 0 6px 24px #69062506;
+      }
+      a,
+      output {
+        color: var(--red);
+        font-weight: 600;
+      }
+      label {
+        font-weight: 640;
+        display: block;
+        margin-top: 16px;
+      }
+      input,
+      textarea,
+      select {
+        display: block;
+        margin-top: 6px;
+        width: 100%;
+        padding: 12px;
+        border: 1px solid var(--line);
+        border-radius: 11px;
+        background: var(--card);
+        color: var(--ink);
+        font: inherit;
+      }
+      textarea {
+        resize: vertical;
+        font: 14px/1.6 monospace;
+      }
+      button {
+        font: 600 14px system-ui;
+        border: none;
+        border-radius: 12px;
+        padding: 13px 17px;
+        background: #d60030;
+        color: #fff;
+        cursor: pointer;
+        margin: 16px 6px 0 0;
+      }
+      button:disabled {
+        opacity: 0.55;
+        cursor: progress;
+      }
+      button.alt {
+        color: var(--ink);
+        background: var(--bg);
+        border: 1px solid var(--line);
+      }
+      small {
+        color: var(--sub);
+        font-size: 13px;
+      }
+      output {
+        display: block;
+        white-space: pre-line;
+        overflow-wrap: anywhere;
+        padding: 14px 0;
+        position: sticky;
+        bottom: 0;
+        background: var(--bg);
+      }
+      output:empty {
+        display: none;
+      }
+      summary {
+        cursor: pointer;
+        font-weight: 600;
+      }
+      details {
+        margin-top: 14px;
+      }
+      #last {
+        display: block;
+        margin-top: 12px;
+      }
+      footer {
+        margin: 20px 8px;
+        font-size: 13px;
+        color: var(--sub);
+      }
+      [hidden] {
+        display: none !important;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <header>
+        <img src="48.png" width="38" height="38" alt="" />Pinfolio<span
+          >NOTION SYNC</span
+        >
+      </header>
+      <h1 id="heading">Connect your Notion workspace</h1>
+      <p id="intro">
+        Save selected pins with board names, covers and links. Downloads work
+        without a connection.
+      </p>
+      <section id="unlock" hidden>
+        <h2>Unlock this browser</h2>
+        <label
+          >Local passphrase<input type="password" autocomplete="off" id="key"
+        /></label>
+        <button id="open">Unlock</button
+        ><button class="alt" id="forget">Forget connection</button>
+      </section>
+      <section id="setup" hidden>
+        <h2>One-time setup</h2>
+        <ol>
+          <li>
+            Create an
+            <a
+              href="https://www.notion.so/my-integrations"
+              target="_blank"
+              rel="noopener"
+              >internal Notion connection ↗</a
+            >
+            in your workspace. Enable Read content and Insert content. New board
+            select options may require Update content.
+          </li>
+          <li>
+            In Notion, open your database or an empty parent page. Choose
+            <b>••• → Connections</b> and add your connection.
+          </li>
+          <li>
+            Paste its secret here on this extension page. Never put it in a
+            chat, public repo or Pinterest page.
+          </li>
+        </ol>
+        <label
+          >Destination<select id="mode">
+            <option value="new">Create a Pins database inside a page</option>
+            <option value="existing">Use an existing Pins database</option>
+          </select></label
+        >
+        <label
+          ><span id="targetLabel">Parent page link</span
+          ><input
+            id="target"
+            autocomplete="off"
+            placeholder="Paste a Notion link or ID"
+        /></label>
+        <small id="hint"
+          >Choose a dedicated page you shared with the connection.</small
+        >
+        <label
+          >Internal connection secret<input
+            id="secret"
+            type="password"
+            autocomplete="off"
+            spellcheck="false"
+        /></label>
+        <label
+          >Local passphrase <small>Optional · 12+ characters</small
+          ><input type="password" id="password" autocomplete="new-password"
+        /></label>
+        <small
+          >Leave blank for this browser session only. With a passphrase,
+          Pinfolio encrypts the connection on this device. Unlock once after
+          each browser restart.</small
+        ><br />
+        <button id="connect">Create database &amp; connect</button>
+      </section>
+      <section id="connected" hidden>
+        <h2 id="destination"></h2>
+        <p>
+          Open Pinterest, click Pinfolio, select pins and choose
+          <b>Sync to Notion</b>. Pinfolio adds missing pages only.
+        </p>
+        <h2>Automatic backup · every 15 minutes</h2>
+        <p>
+          Optional. Enter one public board link per line, followed by a vertical
+          bar and its exact board name. Only recent pins in the RSS feed are
+          available. The browser must be running with Pinfolio unlocked.
+        </p>
+        <label
+          >Public boards<textarea
+            rows="4"
+            id="feeds"
+            placeholder="https://www.pinterest.com/username/board-name/ | Board name"
+          ></textarea>
+        </label>
+        <small
+          >Remove all lines and save to stop. Each feed sends recent pins to the
+          connected database, including pins you did not manually select.</small
+        ><br />
+        <button id="save">Save backup settings</button
+        ><button class="alt" id="run">Check saved boards now</button>
+        <small id="last"></small>
+        <hr />
+        <button id="lock" class="alt">Lock</button
+        ><button id="disconnect" class="alt">Disconnect &amp; forget</button>
+      </section>
+      <output id="status" role="status"></output>
+      <footer>
+        Pinfolio contacts Pinterest and Notion directly. No Pinfolio server,
+        account or paid plan. Disconnecting leaves your Notion pages intact.
+      </footer>
+    </main>
+    <script src="notion.js"></script>
+    <script src="setup.js"></script>
+  </body>
+</html>

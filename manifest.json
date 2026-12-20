@@ -1,0 +1,93 @@
+{
+  "manifest_version": 3,
+  "name": "Pinfolio",
+  "version": "3.0.0",
+  "description": "Save pins, images, videos, ZIPs and PDFs from Pinterest. Sync selected pins to your own Notion database.",
+  "icons": {
+    "16": "16.png",
+    "32": "32.png",
+    "48": "48.png",
+    "128": "128.png"
+  },
+  "action": {
+    "default_title": "Toggle Pinfolio",
+    "default_icon": {
+      "16": "16.png",
+      "32": "32.png",
+      "48": "48.png",
+      "128": "128.png"
+    }
+  },
+  "permissions": [
+    "downloads",
+    "storage",
+    "scripting",
+    "offscreen",
+    "alarms"
+  ],
+  "host_permissions": [
+    "https://*.pinterest.com/*",
+    "https://*.pinterest.ca/*",
+    "https://*.pinterest.co.uk/*",
+    "https://*.pinterest.de/*",
+    "https://*.pinterest.fr/*",
+    "https://*.pinterest.it/*",
+    "https://*.pinterest.es/*",
+    "https://*.pinterest.pt/*",
+    "https://*.pinterest.com.au/*",
+    "https://*.pinterest.nz/*",
+    "https://*.pinterest.jp/*",
+    "https://*.pinterest.co.kr/*",
+    "https://*.pinterest.com.mx/*",
+    "https://*.pinterest.com.br/*",
+    "https://*.pinterest.ch/*",
+    "https://*.pinterest.at/*",
+    "https://*.pinterest.se/*",
+    "https://*.pinterest.dk/*",
+    "https://*.pinterest.ie/*",
+    "https://*.pinterest.nl/*",
+    "https://*.pinterest.cl/*",
+    "https://*.pinterest.ph/*",
+    "https://*.pinimg.com/*"
+  ],
+  "background": {
+    "service_worker": "worker.js"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://*.pinterest.com/*",
+        "https://*.pinterest.ca/*",
+        "https://*.pinterest.co.uk/*",
+        "https://*.pinterest.de/*",
+        "https://*.pinterest.fr/*",
+        "https://*.pinterest.it/*",
+        "https://*.pinterest.es/*",
+        "https://*.pinterest.pt/*",
+        "https://*.pinterest.com.au/*",
+        "https://*.pinterest.nz/*",
+        "https://*.pinterest.jp/*",
+        "https://*.pinterest.co.kr/*",
+        "https://*.pinterest.com.mx/*",
+        "https://*.pinterest.com.br/*",
+        "https://*.pinterest.ch/*",
+        "https://*.pinterest.at/*",
+        "https://*.pinterest.se/*",
+        "https://*.pinterest.dk/*",
+        "https://*.pinterest.ie/*",
+        "https://*.pinterest.nl/*",
+        "https://*.pinterest.cl/*",
+        "https://*.pinterest.ph/*"
+      ],
+      "js": [
+        "detect.js",
+        "panel.js"
+      ]
+    }
+  ],
+  "options_page": "setup.html",
+  "minimum_chrome_version": "116",
+  "optional_host_permissions": [
+    "https://api.notion.com/*"
+  ]
+}

@@ -1,0 +1,11 @@
+.env
+.env.*
+*.zip
+*.mp4
+*.webm
+*.pem
+*.key
+__pycache__/
+*.pyc
+node_modules/
+.DS_Store
