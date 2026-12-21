@@ -61,6 +61,13 @@ async function pushPins(m, tab) {
         );
       },
       check,
+      async (pin) => {
+        await ensureEngine();
+        await reportSync(state, "Downloading MP4 · " + (state.completed + 1) + " / " + state.total);
+        const result = await chrome.runtime.sendMessage({ notionUpload: true, tab, jobId: state.id, pin, token: config.token, completed: state.completed, total: state.total });
+        if (!result?.id) throw Error(result?.error || "MP4 upload engine unavailable");
+        return result.id;
+      },
     );
     await reportSync(state, "Notion · " + statsLine(result), {
       done: true,
@@ -77,6 +84,7 @@ function controlSync(m, tab) {
   running.paused = m.command === "pause";
   if (m.command === "cancel") running.cancel = true;
   if (!running.paused) running.wake?.();
+  chrome.runtime.sendMessage({ notionUploadControl: m.command, jobId: m.jobId }).catch(() => {});
   reportSync(
     running,
     running.cancel
