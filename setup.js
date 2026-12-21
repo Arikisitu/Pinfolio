@@ -62,12 +62,6 @@ async function render() {
       : "Save selected pins with board names, covers and links. Downloads work without a connection.";
   if (config) {
     $("destination").textContent = config.name;
-    $("feeds").value = config.feeds
-      .map((f) => f.url + " | " + f.board)
-      .join("\n");
-    $("last").textContent =
-      (await chrome.storage.session.get("backupStatus")).backupStatus || "";
-    $("run").disabled = !config.feeds.length;
   }
   $("secret").value = $("password").value = $("key").value = "";
 }
@@ -91,15 +85,16 @@ async function permission() {
 }
 $("mode").onchange = () => {
   const existing = $("mode").value === "existing";
+  const direct = $("mode").value === "direct";
   $("targetLabel").textContent = existing
     ? "Database link or data source ID"
-    : "Parent page link";
+    : direct ? "Pinterest page link" : "Parent page link";
   $("hint").textContent = existing
     ? "Requires Name (title), Board (select), Pin ID (text), Pinterest Link (URL) and Image URL (URL)."
-    : "Choose a page shared with the connection.";
+    : direct ? "Choose the shared page containing category dropdowns." : "Choose a page shared with the connection.";
   $("connect").textContent = existing
     ? "Connect database"
-    : "Create database & connect";
+    : direct ? "Connect page" : "Create database & connect";
 };
 bind("connect", async () => {
   const pass = $("password").value;
@@ -135,42 +130,8 @@ bind("open", async () => {
   } catch {
     throw Error("Could not unlock. Check your passphrase.");
   }
-  await persist(c, key, salt);
+  await persist({ ...c, feeds: [] }, key, salt);
   return "Sync is ready.";
-});
-bind("save", async () => {
-  if (stored && !unlockedKey)
-    throw Error(
-      "Lock and unlock on this page before changing encrypted settings.",
-    );
-  const feeds = new Map();
-  for (const line of $("feeds")
-    .value.split("\n")
-    .filter((x) => x.trim())) {
-    const [link, board] = line.split("|").map((x) => x.trim());
-    const u = new URL(link);
-    if (
-      !board ||
-      u.protocol !== "https:" ||
-      !/(^|\.)pinterest\.com$/i.test(u.hostname) ||
-      !/^\/[\w.-]+\/[^/]+\/?$/.test(u.pathname)
-    )
-      throw Error("Use one Pinterest board URL | Board name per line.");
-    const url = "https://www.pinterest.com" + u.pathname.replace(/\/?$/, "/");
-    feeds.set(url.toLowerCase(), { url, board: NS.boardName(board) });
-  }
-  await persist(
-    { ...config, feeds: [...feeds.values()] },
-    unlockedKey,
-    new Uint8Array(stored?.salt || []),
-  );
-  return feeds.size
-    ? "Backup scheduled for " + feeds.size + " boards every 15 minutes."
-    : "Automatic backup off.";
-});
-bind("run", async () => {
-  const result = await chrome.runtime.sendMessage({ setting: "run" });
-  return result?.msg || result?.error || "Check the backup status.";
 });
 async function clear(forget) {
   if (
@@ -187,13 +148,8 @@ async function clear(forget) {
     await chrome.storage.local.remove("pfVault");
     await chrome.permissions.remove({ origins: [origin] });
   }
-  $("feeds").value = "";
   await render();
 }
 for (const id of ["disconnect", "forget", "lock"])
   bind(id, () => clear(id !== "lock"));
-chrome.storage.onChanged.addListener((changes, area) => {
-  if (area === "session" && changes.backupStatus)
-    $("last").textContent = changes.backupStatus.newValue || "";
-});
 render();
