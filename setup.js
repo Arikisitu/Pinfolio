@@ -62,12 +62,6 @@ async function render() {
       : "Save selected pins with board names, covers and links. Downloads work without a connection.";
   if (config) {
     $("destination").textContent = config.name;
-    $("feeds").value = config.feeds
-      .map((f) => f.url + " | " + f.board)
-      .join("\n");
-    $("last").textContent =
-      (await chrome.storage.session.get("backupStatus")).backupStatus || "";
-    $("run").disabled = !config.feeds.length;
   }
   $("secret").value = $("password").value = $("key").value = "";
 }
@@ -110,7 +104,7 @@ bind("connect", async () => {
   const c = await NS.connect(secret, $("target").value, $("mode").value);
   const salt = bytes(16);
   await persist(
-    { ...c, feeds: [] },
+    c,
     pass ? await derive(pass, salt) : null,
     salt,
   );
@@ -135,48 +129,15 @@ bind("open", async () => {
   } catch {
     throw Error("Could not unlock. Check your passphrase.");
   }
+  delete c.feeds;
   await persist(c, key, salt);
   return "Sync is ready.";
-});
-bind("save", async () => {
-  if (stored && !unlockedKey)
-    throw Error(
-      "Lock and unlock on this page before changing encrypted settings.",
-    );
-  const feeds = new Map();
-  for (const line of $("feeds")
-    .value.split("\n")
-    .filter((x) => x.trim())) {
-    const [link, board] = line.split("|").map((x) => x.trim());
-    const u = new URL(link);
-    if (
-      !board ||
-      u.protocol !== "https:" ||
-      !/(^|\.)pinterest\.com$/i.test(u.hostname) ||
-      !/^\/[\w.-]+\/[^/]+\/?$/.test(u.pathname)
-    )
-      throw Error("Use one Pinterest board URL | Board name per line.");
-    const url = "https://www.pinterest.com" + u.pathname.replace(/\/?$/, "/");
-    feeds.set(url.toLowerCase(), { url, board: NS.boardName(board) });
-  }
-  await persist(
-    { ...config, feeds: [...feeds.values()] },
-    unlockedKey,
-    new Uint8Array(stored?.salt || []),
-  );
-  return feeds.size
-    ? "Backup scheduled for " + feeds.size + " boards every 15 minutes."
-    : "Automatic backup off.";
-});
-bind("run", async () => {
-  const result = await chrome.runtime.sendMessage({ setting: "run" });
-  return result?.msg || result?.error || "Check the backup status.";
 });
 async function clear(forget) {
   if (
     forget &&
     !confirm(
-      "Forget the connection and backup list on this device? Your Notion pages will stay intact.",
+      "Forget the connection on this device? Your Notion pages will stay intact.",
     )
   )
     return;
@@ -187,13 +148,8 @@ async function clear(forget) {
     await chrome.storage.local.remove("pfVault");
     await chrome.permissions.remove({ origins: [origin] });
   }
-  $("feeds").value = "";
   await render();
 }
 for (const id of ["disconnect", "forget", "lock"])
   bind(id, () => clear(id !== "lock"));
-chrome.storage.onChanged.addListener((changes, area) => {
-  if (area === "session" && changes.backupStatus)
-    $("last").textContent = changes.backupStatus.newValue || "";
-});
 render();

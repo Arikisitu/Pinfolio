@@ -1,8 +1,8 @@
 # Pinfolio
 
-**3.0 · Red Lily** — Download Pinterest media in Chrome or Brave and send selected pins to a Notion database you control.
+**3.1 · Red Lily** — Download Pinterest media in Chrome or Brave and send selected pins to a Notion database you control.
 
-[Download the extension ZIP](https://github.com/Arikisitu/Pinfolio/archive/refs/tags/v3.0.0.zip) · [Connect Notion](#connect-notion) · [Privacy](PRIVACY.md)
+[Download the extension ZIP](https://github.com/Arikisitu/Pinfolio/archive/refs/heads/main.zip) · [Connect Notion](#connect-notion) · [Privacy](PRIVACY.md)
 
 This unpacked extension runs locally. It has no subscriptions, trial timer, registrations, license checks, daily quotas or paid features. It requires no Pin Kit account or software. Keep the extracted folder to continue using this version. Pinterest and browser updates may affect compatibility.
 
@@ -26,17 +26,11 @@ Each user connects their own workspace. No GitHub account, shared credentials or
 
 The importer reads existing records and creates missing pages. It never edits or deletes existing Notion pages. Each selection sends pin metadata, a cover reference where available, and a link to the original. Numeric pin IDs also get an official Pinterest embed. Videos use references. No video binaries are uploaded. A carousel gets one page for the pin. Duplicates are matched within each board by pin ID or the same Pinterest CDN image identifier across sizes. Simultaneous imports from another device or external service can still race. A stopped sync keeps pages already inserted. Re-run to pick up missing pins.
 
-**Existing database schema** — Name (title), Pin ID (text), Board (select), Pinterest Link (URL) and Image URL (URL). Optional compatible properties include Board ID and RSS Board (text), Description (text), Type (select), Saved (date), Video reference, Pinterest Widget and Post link added (URL). When available, existing Board ID and RSS Board values are reused. Pinfolio never changes the schema of an existing database.
+**Existing database schema** — Name (title), Pin ID (text), Board (select), Pinterest Link (URL) and Image URL (URL). Optional compatible properties include Board ID and RSS Board (text), Description (text), Type (select), Preview (files & media), Saved (date), Video reference, Pinterest Widget and Post link added (URL). When available, existing Board ID and RSS Board values are reused. Pinfolio never changes the schema of an existing database.
 
-## Optional 15-minute RSS backup
+## Automatic photo and video routing in Notion
 
-Open the gear after connecting. Add one public board URL and its exact display name per line. For example, replace the example account and board below with yours.
-
-```text
-https://www.pinterest.com/username/board-name/ | Board name
-```
-
-Choose **Save backup settings**, then **Check saved boards now**. Clear the list and save to stop. If you reopen encrypted settings, lock and unlock to change the list. Checks run in the browser while unlocked. Sleep or browser scheduling can delay them. A backup imports recent public feed entries, including entries you did not select. RSS cannot recover all historical pins or private boards. Use manual board sync for older pins. Existing third-party RSS jobs run independently.
+Manual imports only. Select photos and videos together and sync once. Use a single Pins database with a Type (select: Image, Video, Pin) property and Preview (files & media) for thumbnail cards. For each category use a linked gallery filtered by Board and Type = Image; use a separate video gallery filtered by Type = Video. Configure Preview as the gallery card cover and hide metadata. Videos are Pinterest references, not uploaded MP4 files. Undetected media can be corrected manually in the Type property.
 
 ## Download a board or section
 
@@ -58,7 +52,7 @@ If the browser changes the first image extension, Pinfolio packages that image a
 
 ## Sources and privacy
 
-The content script reads the current session's visible page and pin metadata. The theme preference and optional encrypted Notion settings can persist locally. For carousel and video discovery, the current Pinterest tab requests the pin page on its own origin using the existing browser session. Pinfolio never reads cookies. Public video fallback reads www.pinterest.com/pin/<id>/ without credentials. Media requests are restricted to HTTPS pinimg.com subdomains without credentials. No cookie-reading permission or Pinfolio server. See [privacy and permissions](PRIVACY.md) for the optional Notion and RSS data flows. Use only media you have permission to save.
+The content script reads the current session's visible page and pin metadata. The theme preference and optional encrypted Notion settings can persist locally. For carousel and video discovery, the current Pinterest tab requests the pin page on its own origin using the existing browser session. Pinfolio never reads cookies. Public video fallback reads www.pinterest.com/pin/<id>/ without credentials. Media requests are restricted to HTTPS pinimg.com subdomains without credentials. No cookie-reading permission or Pinfolio server. See [privacy and permissions](PRIVACY.md) for the optional Notion data flows. Use only media you have permission to save.
 
 The engine compares available video renditions by measured pixel count, using declared dimensions if measurement times out and file size as a tie breaker. This can download several renditions temporarily. Single video saves show measured resolution when available. Full HD depends on the source. There is no upscaling. Original image paths are preferred when available. The decoder verifies image dimensions before saving the original bytes. Direct MP4, WebM, JPEG, PNG, WebP and GIF are recognized by signature. HLS supports finished, clear streams with combined audio/video in compatible MPEG-TS (local mux.js transmuxing) or fragmented MP4 with an initialization map. No separate audio renditions, encryption, DRM, live streams, byte ranges or discontinuities. Audio is preserved when present. Browser codec support varies. A completed download confirms a file write, not successful decoding.
 

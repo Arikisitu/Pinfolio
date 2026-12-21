@@ -46,6 +46,7 @@ const NS = (() => {
     Saved: "date",
     Description: "rich_text",
     Type: "select",
+    Preview: "files",
     "Video reference": "url",
     "Pinterest Widget": "url",
     "Post link added": "url",
@@ -194,9 +195,12 @@ const NS = (() => {
     const add = (k, v) => {
       if (s.properties[k]?.type === schema[k]) props[k] = v;
     };
-    if (img) props["Image URL"] = { url: img };
+    if (img) {
+      props["Image URL"] = { url: img };
+      add("Preview", { files: [{ name: "Preview", type: "external", external: { url: img } }] });
+    }
     if (identity.id) add("Board ID", rich(identity.id));
-    add("RSS Board", rich(identity.alias || board));
+    // Legacy RSS Board is read only for matching older imports.
     add("Saved", { date: { start: new Date().toISOString().slice(0, 10) } });
     if (description) add("Description", rich(description));
     add("Type", {
@@ -282,7 +286,14 @@ const NS = (() => {
     };
     for (const batch of batches) {
       const identity = aliases.get(norm(batch.board)) || {};
-      const board = identity.name || boardName(batch.board);
+      const wanted = boardName(batch.board);
+      const options = s.properties.Board?.select?.options || [];
+      const compact = (v) => norm(v).replace(/[^\p{L}\p{N}]+/gu, "");
+      const board = identity.name ||
+        options.find((o) => o.name === wanted)?.name ||
+        options.find((o) => norm(o.name) === norm(wanted))?.name ||
+        options.find((o) => compact(o.name) === compact(wanted))?.name ||
+        wanted;
       for (const pin of batch.pins) {
         await check();
         if (!/^(?:\d{1,32}|e1_[A-Za-z0-9_-]{20,200})$/.test(pin.id))
