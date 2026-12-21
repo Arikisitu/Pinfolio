@@ -135,7 +135,7 @@ async function measure(data, ext) {
     URL.revokeObjectURL(url);
   }
 }
-async function bestVideo(p, tab, task) {
+async function bestVideo(p, tab, task, { mp4Only = false, maxBytes = Infinity } = {}) {
   let error,
     best,
     hasSession = false;
@@ -145,7 +145,7 @@ async function bestVideo(p, tab, task) {
     if (!candidates.has(x.url) || pixels(x) > pixels(candidates.get(x.url)))
       candidates.set(x.url, x);
   }
-  p.sources.forEach(add);
+  (p.sources || []).forEach(add);
   if (tab != null && p.id) {
     try {
       const session = await chrome.runtime.sendMessage({ tab, lookup: p.id });
@@ -189,7 +189,10 @@ async function bestVideo(p, tab, task) {
         const ext = format(data);
         if (!["mp4", "webm"].includes(ext))
           throw Error("Source does not match requested media type");
+        if (mp4Only && ext !== "mp4") throw Error("MP4 rendition unavailable");
+        if (data.length > maxBytes) throw Error("Video exceeds the Notion workspace file-size limit");
         const dim = await measure(data, ext);
+        if (mp4Only && !dim) throw Error("Could not verify playable MP4");
         const score = pixels(dim || x);
         if (
           !best ||
