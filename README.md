@@ -6,9 +6,9 @@
 
 **Red Lily • Source build • Manual sync**
 
-[Download this source build](https://github.com/Arikisitu/Pinfolio/archive/1abb398434ddde34cb4455388ec321e86639a764.zip) · [Install](#1-download-and-install) · [Notion setup](#2-create-the-notion-integration) · [Privacy](PRIVACY.md)
+[Download this source build](https://github.com/Arikisitu/Pinfolio/archive/refs/heads/main.zip) · [Install](#1-download-and-install) · [Notion setup](#2-create-the-notion-integration) · [Privacy](PRIVACY.md)
 
-This source build includes the single-page media feature described as 3.2. Your browser currently displays **3.1.0**, the version declared in the extension manifest.
+**3.2.0:** Direct mode can import into an ordinary Notion page. It creates category headings only when needed; no pre-made toggle, gallery or database is required.
 
 This unpacked extension runs locally. It has no subscriptions, trial timer, registrations, license checks, daily quotas or paid features. It requires no Pin Kit account or software. Keep the extracted folder to continue using this version. Pinterest and browser updates may affect compatibility.
 
@@ -21,20 +21,19 @@ This unpacked extension runs locally. It has no subscriptions, trial timer, regi
 4. In Chrome, enter `chrome://extensions` in the address bar (Brave: `brave://extensions`).
 5. Turn on **Developer mode** in the top-right corner. Disable any previous Pinfolio copies to avoid duplicate controls. Keep the old folder until the new version is tested.
 6. Click **Load unpacked**, select the extracted extension folder and click **Select Folder**.
-7. Check the extension card shows **Pinfolio** (the current source build may display **3.1.0**). Click the puzzle-piece icon, then the pin next to Pinfolio to keep it on the toolbar.
+7. Check the extension card shows **Pinfolio** (**3.2.0** or newer). Click the puzzle-piece icon, then the pin next to Pinfolio to keep it on the toolbar.
 8. Open Pinterest, sign in normally, and refresh the page. If prompted, give Pinfolio site access. Click its toolbar icon to open the picker.
 9. To update an existing unpacked installation in place, back up its folder, extract the new files into that folder and use the extension card's **Reload** button; refresh Pinterest. Loading into a separate directory may require reconnecting Notion.
 
-### Direct single-page mode (requires category toggles)
+### Direct single-page mode (no gallery setup)
 
-> **Using plain headings with no gallery and no dropdowns?** This build does not sync images under ordinary Notion headings. Keep that dashboard as-is and add image blocks manually, or choose a separate Pins database as the extension destination. Do not direct-sync to a plain-heading dashboard expecting media to appear under those headings. Database mode will not populate those plain-heading sections either.
-1. Create a Pinterest page in Notion. Add category dropdowns (toggle blocks or toggle headings) named **Video Pinterest**, **Wallpapers Only**, and others matching your boards. Two columns are supported.
-2. Share the actual page with your internal connection using **••• → Connections**. Enable Read, Insert and Update content in the integration settings (see below).
-3. Copy the Pinterest page link. In Pinfolio settings, disconnect/forget the old database connection if connected; this does not delete existing records.
-4. Choose **Direct media in a single Notion page**, paste the page link, supply the integration secret and an optional 12+ character private passphrase. Click **Connect page** and allow api.notion.com.
-5. Open Pinterest, select pins, set the footer board name to the exact category name and click **Sync to Notion**. All videos are routed to Video Pinterest, irrespective of board. Photos appear only in their chosen category. No gallery cards, pin pages or captions are created.
-6. Each category shows at most 12 media blocks before a nested **Read more** dropdown. Further batches of 12 receive further nested dropdowns. Existing items are preserved; the duplicate check uses source image URLs and a local block-ID index for videos. Cross-device video deduplication is limited if the filename isn't available.
-7. Test one image, one short MP4, then sync 13 images to verify Read more. Existing database mode remains optional; only choose it for a database-based layout.
+1. Open the actual **Notion page** where you want the media. A blank page or a page with existing content is fine. Add your internal integration using **••• → Connections**; the integration needs Read and Insert content access.
+2. In the Pinfolio picker, open the gear beside **Sync to Notion**. Choose **Direct media in a single Notion page**. Paste the actual page link (not a gallery view or database link), enter the integration secret in the extension, and click **Connect page**. Allow api.notion.com when prompted.
+3. Select one photo on Pinterest. Set the picker’s board name to your category, for example **Wallpapers**, and choose **Sync to Notion**. Pinfolio uses a unique matching ordinary heading or existing category toggle; if absent, it creates a plain heading with the first successful import. If multiple headings match, give your category a unique name. Videos go under **Video Pinterest**; select **Photos** if you don't want to import videos.
+4. Open the Notion page and check that the media is directly below its category heading. Plain-heading sections have no fixed item limit and no dropdowns. Existing category toggles keep their previous nested **Read more** behavior. For a video, first test one short, accessible MP4 that fits your workspace's file limit.
+5. Repeat the same selection to check duplicate handling. Photos are matched by the image URL / Pinterest image identifier in the section. Video duplicate detection uses an available upload filename or a local block-ID index, so it is not guaranteed across devices or concurrent imports.
+
+Direct mode appends native image and video blocks only. It does not modify, move or delete existing blocks and cannot fill cards in a linked gallery or database. To create gallery records instead, choose **Use an existing Pins database** and connect the underlying compatible data source as described below.
 
 ### 2. Create the Notion integration
 1. Sign in to Notion and open [My integrations](https://www.notion.so/my-integrations).
@@ -119,6 +118,7 @@ Linux tests use Node.js 22+, Python 3, Playwright, Pillow, /usr/bin/chromium and
 
 ```sh
 node tests/worker.cjs
+node tests/direct.cjs
 python tests/notion.py
 python tests/picker.py
 python tests/gallery.py

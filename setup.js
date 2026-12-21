@@ -91,7 +91,7 @@ $("mode").onchange = () => {
     : direct ? "Pinterest page link" : "Parent page link";
   $("hint").textContent = existing
     ? "Requires Name (title), Board (select), Pin ID (text), Pinterest Link (URL) and Image URL (URL)."
-    : direct ? "Choose the shared page containing category dropdowns." : "Choose a page shared with the connection.";
+    : direct ? "Paste an editable Notion page link. Pinfolio creates missing category headings." : "Choose a page shared with the connection.";
   $("connect").textContent = existing
     ? "Connect database"
     : direct ? "Connect page" : "Create database & connect";

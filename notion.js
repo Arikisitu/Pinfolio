@@ -344,11 +344,17 @@ const NS = (() => {
     const api = (path, body, method) => request(config.token, path, body, method);
     const stats = {added:0, skipped:0, errors:[], completed:0, total:batches.reduce((n,b)=>n+b.pins.length,0)};
     const label = b => (b[b.type]?.rich_text || []).map(t=>t.plain_text || t.text?.content || "").join("").trim();
-    const toggle = b => b.type === "toggle" || (/^heading_[123]$/.test(b.type) && b[b.type]?.is_toggleable);
+    const heading = b => /^heading_[123]$/.test(b.type);
+    const toggle = b => b.type === "toggle" || (heading(b) && b[b.type]?.is_toggleable);
     const media = b => b.type === "image" || b.type === "video";
-    const normalize = value => String(value || "").toLowerCase().replace(/[^a-z0-9]/g,"");
-    const aliases = {flimmakingideas:"filmmakingideas",aithings:"randoms",placesvisitindia:"placestovisitindia"};
-    const key = value => aliases[normalize(value)] || normalize(value);
+    const normalize = value => String(value || "").normalize("NFKC").replace(/^\s*◌\s*/, "").trim().replace(/\s+/g, " ").toLowerCase();
+    const aliases = new Map([
+      ["flimmaking ideas", "filmmaking ideas"],
+      ["ai things", "randoms"],
+      ["places to visit india", "places to visit — india"],
+    ]);
+    const key = value => aliases.get(normalize(value)) || normalize(value);
+    const videoTitle = "Video Pinterest", videoKey = key(videoTitle);
     async function children(id) {
       const all = []; let cursor;
       do {
@@ -360,63 +366,88 @@ const NS = (() => {
       } while (cursor);
       return all;
     }
-    async function append(id, block) {
-      const result = await api("blocks/" + id + "/children", {children:[block]}, "PATCH");
-      if (!result.results?.[0]?.id) throw Error("Notion did not confirm media block");
-      return result.results[0];
+    async function append(id, blocks, after) {
+      // Notion-Version 2025-09-03 uses the legacy 'after' anchor for block insertion.
+      const result = await api("blocks/" + id + "/children",
+        {children:blocks, ...(after ? {after} : {})}, "PATCH");
+      if (result.results?.length !== blocks.length || result.results.some(b=>!b.id))
+        throw Error("Notion did not confirm all new blocks");
+      return result.results;
     }
     const sections = new Map();
     async function scan(id) {
-      for (const b of await children(id)) {
-        if (b.type === "column_list" || b.type === "column") await scan(b.id);
-        else if (toggle(b) && label(b) && key(label(b)) !== "archive") {
+      const siblings = await children(id);
+      for (let i = 0; i < siblings.length; i++) {
+        const b = siblings[i];
+        if (b.type === "column_list" || b.type === "column") {
+          await scan(b.id);
+        } else if ((heading(b) || toggle(b)) && label(b) &&
+                   !(toggle(b) && ["archive", "read more"].includes(normalize(label(b))))) {
           const k = key(label(b));
-          if (sections.has(k)) throw Error("Duplicate category toggle: " + label(b));
-          sections.set(k,b);
+          if (!sections.has(k)) sections.set(k, []);
+          sections.get(k).push({block:b, parent:id, siblings, index:i, legacy:toggle(b)});
         }
       }
     }
+    if (!stats.total) return stats;
     await scan(config.id);
-    if (!sections.size) throw Error("Create category toggles on the destination Notion page first.");
     const states = new Map(), indexKey = "directMedia:" + config.id;
     const stored = (await chrome.storage.local.get(indexKey))[indexKey] || {};
     async function stateFor(section) {
-      if (states.has(section.id)) return states.get(section.id);
-      const seen = new Set(), blocks = new Set(); let current = section.id, contents, depth = 0;
-      for (;;) {
-        if (++depth > 100) throw Error("Too many Read more levels");
-        contents = await children(current);
-        for (const b of contents.filter(media)) {
-          blocks.add(b.id);
-          const url = b[b.type]?.external?.url || b[b.type]?.file?.url || "";
-          if (b.type === "image") {
-            const tag = poster(url) || safeImage(url);
-            if (tag) seen.add("image:" + tag);
-          } else {
-            const match = url.match(/pinterest-(\d{1,32}|e1_[A-Za-z0-9_-]{20,200})\.mp4(?:[?&#/]|$)/i);
-            if (match) seen.add("pin:" + match[1]);
-          }
+      const id = section.block.id;
+      if (states.has(id)) return states.get(id);
+      const seen = new Set(), blocks = new Set();
+      let current = id, after = id, count = 0;
+      function remember(b) {
+        blocks.add(b.id);
+        const url = b[b.type]?.external?.url || b[b.type]?.file?.url || "";
+        if (b.type === "image") {
+          const tag = poster(url) || safeImage(url);
+          if (tag) seen.add("image:" + tag);
+        } else {
+          const match = url.match(/pinterest-(\d{1,32}|e1_[A-Za-z0-9_-]{20,200})\.mp4(?:[?&#/]|$)/i);
+          if (match) seen.add("pin:" + match[1]);
         }
-        const more = contents.filter(b=>toggle(b) && label(b)==="Read more");
-        if (more.length > 1) throw Error("Duplicate Read more dropdown");
-        if (!more.length) break;
-        current = more[0].id;
       }
-      for (const [pin, id] of Object.entries(stored[section.id] || {})) if (blocks.has(id)) seen.add("pin:" + pin);
-      const state = {seen, current, count:contents.filter(media).length};
-      states.set(section.id,state);
+      if (section.legacy) {
+        for (let depth = 0; ; depth++) {
+          if (depth >= 100) throw Error("Too many Read more levels");
+          const contents = await children(current);
+          const items = contents.filter(media);
+          items.forEach(remember);
+          count = items.length;
+          const more = contents.filter(b=>toggle(b) && label(b)==="Read more");
+          if (more.length > 1) throw Error("Duplicate Read more dropdown");
+          if (!more.length) break;
+          current = more[0].id;
+        }
+      } else {
+        // A plain heading owns only its immediately following vertical media run
+        // for insertion. Do not move or write inside unrelated blocks or data sources.
+        for (const b of section.siblings.slice(section.index + 1)) {
+          if (!media(b)) break;
+          remember(b); after = b.id;
+        }
+      }
+      for (const [pin, id] of Object.entries(stored[section.block.id] || {})) if (blocks.has(id)) seen.add("pin:" + pin);
+      const state = {seen, current, after, count};
+      states.set(section.block.id,state);
       return state;
     }
     for (const batch of batches) for (const pin of batch.pins) {
       await check();
       try {
         if (!/^(?:\d{1,32}|e1_[A-Za-z0-9_-]{20,200})$/.test(pin.id)) throw Error("Invalid pin ID");
-        const section = sections.get(pin.video ? "videopinterest" : key(batch.board));
-        if (!section) throw Error("No matching category. Enter an existing dropdown name as the board.");
-        const state = await stateFor(section);
+        let title = pin.video ? videoTitle : boardName(batch.board);
+        if (!pin.video && key(title) === videoKey) title = "Video Pinterest Photos";
+        const k = key(title), candidates = sections.get(k) || [];
+        const exact = candidates.filter(s=>normalize(label(s.block)) === normalize(title));
+        const matches = exact.length ? exact : candidates;
+        if (matches.length > 1) throw Error("More than one category named " + title + ". Use a unique heading.");
+        let section = matches[0], state = section ? await stateFor(section) : null;
         const img = safeImage(pin.cover);
         const imgTag = img && "image:" + (poster(img) || img);
-        if (state.seen.has("pin:"+pin.id) || (!pin.video && imgTag && state.seen.has(imgTag))) stats.skipped++;
+        if (state && (state.seen.has("pin:"+pin.id) || (!pin.video && imgTag && state.seen.has(imgTag)))) stats.skipped++;
         else {
           let block;
           if (pin.video) {
@@ -429,15 +460,31 @@ const NS = (() => {
             block = {object:"block",type:"image",image:{type:"external",external:{url:img}}};
           }
           await check();
-          if (state.count >= 12) {
-            const group = await append(state.current,{object:"block",type:"toggle",toggle:{rich_text:[text("Read more")]}});
-            state.current = group.id; state.count = 0;
+          let added;
+          if (!section) {
+            // Create the heading and its first successful media block together.
+            const newHeading = {object:"block",type:"heading_3",heading_3:{rich_text:[text(title)],is_toggleable:false}};
+            const [created, first] = await append(config.id,[newHeading,block]);
+            section = {block:created, parent:config.id, legacy:false};
+            state = {seen:new Set(), after:first.id};
+            sections.set(k,[section]);
+            states.set(created.id,state);
+            added = first;
+          } else if (section.legacy) {
+            if (state.count >= 12) {
+              // Keep the existing toggle layout, including its pagination.
+              const [group] = await append(state.current,[{object:"block",type:"toggle",toggle:{rich_text:[text("Read more")]}}]);
+              state.current = group.id; state.count = 0;
+            }
+            [added] = await append(state.current,[block]);
+            state.count++;
+          } else {
+            [added] = await append(section.parent,[block],state.after);
+            state.after = added.id;
           }
-          const added = await append(state.current,block);
-          state.count++;
           state.seen.add("pin:"+pin.id);
           if (!pin.video && imgTag) state.seen.add(imgTag);
-          (stored[section.id] ||= {})[pin.id] = added.id;
+          (stored[section.block.id] ||= {})[pin.id] = added.id;
           stats.added++;
           await chrome.storage.local.set({[indexKey]:stored});
         }
