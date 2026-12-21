@@ -175,7 +175,7 @@ const NS = (() => {
       url: db?.url || source.url || "",
     };
   }
-  function card(s, pin, board, identity) {
+  function card(s, pin, board, identity, uploadId) {
     const id = pin.id,
       link = "https://www.pinterest.com/pin/" + id + "/",
       widget = "https://assets.pinterest.com/ext/embed.html?id=" + id;
@@ -205,7 +205,10 @@ const NS = (() => {
       },
     });
     if (pin.video) add("Video reference", { url: link });
-    if (/^\d+$/.test(id)) add("Pinterest Widget", { url: widget });
+    if (!pin.video && /^\d+$/.test(id)) add("Pinterest Widget", { url: widget });
+    if (img && s.properties.Preview?.type === "files") {
+      props.Preview = { files: [{ name: "Preview", type: "external", external: { url: img } }] };
+    }
     add("Post link added", { url: link });
     const para = (val, u) => ({
       object: "block",
@@ -219,7 +222,10 @@ const NS = (() => {
       ),
     ];
     if (description && description !== title) children.push(para(description));
-    if (/^\d+$/.test(id))
+    if (pin.video) {
+      if (!uploadId) throw Error("A confirmed MP4 upload is required");
+      children.unshift({ object: "block", type: "video", video: { type: "file_upload", file_upload: { id: uploadId } } });
+    } else if (/^\d+$/.test(id))
       children.push({ object: "block", type: "embed", embed: { url: widget } });
     return {
       parent: { type: "data_source_id", data_source_id: s.id },
@@ -233,6 +239,7 @@ const NS = (() => {
     batches,
     notify = () => {},
     check = async () => {},
+    uploadVideo,
   ) {
     const api = (path, body) => request(config.token, path, body);
     const s = checkSchema(await api("data_sources/" + config.id));
@@ -291,7 +298,22 @@ const NS = (() => {
         if (tags.some((t) => known.has(t))) stats.skipped++;
         else {
           try {
-            const result = await api("pages", card(s, pin, board, identity));
+            let uploadId;
+            if (pin.video) {
+              try {
+                if (!uploadVideo) throw Error("Open Pinterest and use manual sync for MP4 uploads");
+                uploadId = await uploadVideo(pin);
+                if (!uploadId) throw Error("MP4 upload not confirmed");
+              } catch (e) {
+                await check();
+                stats.errors.push({ link: "https://www.pinterest.com/pin/" + pin.id + "/", message: e.message });
+                stats.completed++;
+                await notify(stats);
+                continue;
+              }
+              await check();
+            }
+            const result = await api("pages", card(s, pin, board, identity, uploadId));
             if (!result?.id)
               throw Error("Notion did not confirm the new page.");
             tags.forEach((t) => known.add(t));
