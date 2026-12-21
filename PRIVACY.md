@@ -11,3 +11,7 @@ Pinfolio runs in your browser. During manual video sync, selected playable MP4 b
 - **Disconnect & forget** clears the connection and feed settings on this device. Previously created Notion pages and downloaded files remain. Revoke the connection in Notion to invalidate its secret. Uninstalling clears extension storage.
 
 Only download or share material you have permission to use. Pinfolio is independent of Pinterest and Notion.
+
+### Saved destinations and discovery
+
+The extension keeps the unlocked destination catalog in trusted browser session storage. With an optional passphrase, the same encrypted local vault stores the catalog across restarts. The Pinterest picker receives display labels and opaque selection IDs only; it does not receive credentials, destination URLs or Notion page/data-source IDs. Discovery reads the selected Notion page, its columns, and the inline databases/views its integration can access. Discovery does not write to Notion.

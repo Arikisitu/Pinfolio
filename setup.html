@@ -174,74 +174,38 @@
         <button id="open">Unlock</button
         ><button class="alt" id="forget">Forget connection</button>
       </section>
-      <section id="setup" hidden>
-        <h2>One-time setup</h2>
-        <ol>
-          <li>
-            Create an
-            <a
-              href="https://www.notion.so/my-integrations"
-              target="_blank"
-              rel="noopener"
-              >internal Notion connection ↗</a
-            >
-            in your workspace. Enable Read content and Insert content. New board
-            select options may require Update content.
-          </li>
-          <li>
-            In Notion, open your database or an empty parent page. Choose
-            <b>••• → Connections</b> and add your connection.
-          </li>
-          <li>
-            Paste its secret here on this extension page. Never put it in a
-            chat, public repo or Pinterest page.
-          </li>
-        </ol>
-        <label
-          >Destination<select id="mode">
-            <option value="direct">Direct media in a single Notion page</option>
-            <option value="new">Create a Pins database inside a page</option>
-            <option value="existing">Use an existing Pins database</option>
-          </select></label
-        >
-        <label
-          ><span id="targetLabel">Pinterest page link</span
-          ><input
-            id="target"
-            autocomplete="off"
-            placeholder="Paste a Notion link or ID"
-        /></label>
-        <small id="hint"
-          >Paste an editable Notion page link. Pinfolio creates missing category headings.</small
-        >
-        <label
-          >Internal connection secret<input
-            id="secret"
-            type="password"
-            autocomplete="off"
-            spellcheck="false"
-        /></label>
-        <label
-          >Local passphrase <small>Optional · 12+ characters</small
-          ><input type="password" id="password" autocomplete="new-password"
-        /></label>
-        <small
-          >Leave blank for this browser session only. With a passphrase,
-          Pinfolio encrypts the connection on this device. Unlock once after
-          each browser restart.</small
-        ><br />
-        <button id="connect">Connect page</button>
-      </section>
       <section id="connected" hidden>
         <h2 id="destination"></h2>
-        <p>
-          Open Pinterest, click Pinfolio, select pins and choose
-          <b>Sync to Notion</b>. Direct mode appends native media to the page and creates missing category headings. It does not populate galleries.
-        </p>
-        <p>Sync is manual. RSS backup has been removed.</p>
-        <hr />
-        <button id="lock" class="alt">Lock</button
-        ><button id="disconnect" class="alt">Disconnect &amp; forget</button>
+        <label>Switch destination<select id="saved"></select></label>
+        <button id="addDestination">Add destination</button>
+        <button id="lock" class="alt">Lock all</button>
+        <button id="disconnect" class="alt">Forget all</button>
+        <p>Switch here or in the Pinterest picker. Sync is always manual and uses one selected destination.</p>
+      </section>
+      <section id="setup" hidden>
+        <h2>Add a page or database</h2>
+        <p>Share the actual page or Pins database with your <a href="https://www.notion.so/my-integrations" target="_blank" rel="noopener">internal Notion integration</a> using <b>••• → Connections</b>. The integration needs Read and Insert content. Creating Board options in a database may need Update content.</p>
+        <label>Destination type<select id="mode">
+          <option value="direct">Direct media in a single Notion page</option>
+          <option value="existing">Use an existing Pins database</option>
+          <option value="new">Create a Pins database inside a page</option>
+        </select></label>
+        <label><span id="targetLabel">Notion page link</span><input id="target" autocomplete="off" placeholder="Paste a Notion link or ID"/></label>
+        <small id="hint"></small>
+        <label>Internal connection secret<input id="secret" type="password" autocomplete="off" spellcheck="false"/></label>
+        <small id="secretHint"></small>
+        <label>Local passphrase<input id="password" type="password" autocomplete="new-password"/></label>
+        <small id="passHint"></small>
+        <label>Custom label <small>Optional</small><input id="profileLabel" maxlength="140" autocomplete="off"/></label>
+        <button id="connect">Add page</button>
+        <button id="discover" class="alt">Find inline databases &amp; gallery tabs</button>
+        <button id="cancelAdd" class="alt">Cancel</button>
+        <div id="discovery" hidden>
+          <label>Discovered on this page<select id="discoverResults"></select></label>
+          <p><small>Gallery cards require a compatible Pins source and an exact Board filter. If a gallery is navigation-only, you can use its name as a direct category instead. This adds native blocks to the page, not cards to the gallery.</small></p>
+          <button id="saveDiscovered">Add database/gallery destination</button>
+          <button id="saveCategory" class="alt">Use tab name as direct category</button>
+        </div>
       </section>
       <output id="status" role="status"></output>
       <footer>
@@ -250,6 +214,7 @@
       </footer>
     </main>
     <script src="notion.js"></script>
+    <script src="profiles.js"></script>
     <script src="setup.js"></script>
   </body>
 </html>

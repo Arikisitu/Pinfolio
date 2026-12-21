@@ -1,8 +1,6 @@
 // Pinfolio Notion controller. Only the options page can establish a connection.
 const backupAlarm = "pinfolio-rss";
-const session = chrome.storage.session;
 let running = null;
-const getConnection = async () => (await session.get("notion")).notion;
 const reportSync = (state, status, extra = {}) =>
   send(state.tab, {
     jobId: state.id,
@@ -35,24 +33,25 @@ async function pushPins(m, tab) {
     );
   running = state;
   try {
-    const config = await getConnection();
-    if (!config) {
-      await chrome.runtime.openOptionsPage();
-      return reportSync(
-        state,
-        "Connect Notion in settings, then click Sync again.",
-        { done: true },
-      );
+    const registry=await PFProfiles.read();
+    if (!m.destination) {
+      if (!registry.active) await chrome.runtime.openOptionsPage();
+      return reportSync(state,"Choose a saved Notion destination before syncing.",{done:true});
     }
+    const config=PFProfiles.find(registry,m.destination);
+    if (!config) return reportSync(state,"That Notion destination is not unlocked or no longer exists.",{done:true});
+    const board=config.viewBoard || config.boardHint || NS.boardName(m.board);
+    if(config.viewMedia && m.pins.some(p=>p.video?(config.viewMedia!=="Video"):(config.viewMedia!=="Image")))
+      return reportSync(state,"This gallery filters for "+(config.viewMedia==="Video"?"videos":"photos")+". Adjust your selection first.",{done:true});
     const check = async () => {
       if (state.paused) await new Promise((r) => (state.wake = r));
-      if (state.cancel || !(await getConnection()))
+      if (state.cancel || !PFProfiles.find(await PFProfiles.read(),config.profileId))
         throw Error("Sync stopped. Existing pages are unchanged.");
     };
-    await reportSync(state, "Checking Notion for duplicates…");
+    await reportSync(state, "Checking " + config.name + " for duplicates…");
     const result = await NS.sync(
       config,
-      [{ board: m.board, pins: m.pins }],
+      [{ board, pins: m.pins }],
       async (s) => {
         state.completed = s.completed;
         await reportSync(
@@ -99,24 +98,34 @@ async function refreshAlarm() { await chrome.alarms.clear(backupAlarm); }
 chrome.runtime.onStartup.addListener(refreshAlarm);
 chrome.runtime.onInstalled.addListener(refreshAlarm);
 refreshAlarm().catch(()=>{});
-chrome.runtime.onMessage.addListener((m, s, reply) => {
-  if (s.url === chrome.runtime.getURL("setup.html") && m.setting) {
-    const task = refreshAlarm();
-    task.then(
-      (msg) => reply({ msg }),
-      (e) => reply({ error: e.message }),
-    );
+function isPinterestMainFrame(sender) {
+  if (!sender.tab || sender.frameId !== 0) return false;
+  try {
+    const url=new URL(sender.url);
+    if (url.protocol!=="https:")return false;
+    const patterns=chrome.runtime.getManifest().content_scripts.flatMap(c=>c.matches);
+    return patterns.some(pattern=>{
+      const suffix=pattern.match(/^https:\/\/\*\.([^/]+)\/\*$/)?.[1];
+      return suffix && (url.hostname===suffix || url.hostname.endsWith("."+suffix));
+    });
+  } catch { return false; }
+}
+chrome.runtime.onMessage.addListener((m,s,reply)=>{
+  if(!isPinterestMainFrame(s))return;
+  if(m.notion==="settings"){
+    chrome.runtime.openOptionsPage();
+    reply(true);return;
+  }
+  if(m.notion==="destinations"){
+    PFProfiles.read().then(state=>reply(PFProfiles.summary(state)),()=>reply({active:"",destinations:[]}));
     return true;
   }
-  if (!s.tab || !s.url?.startsWith("https://") || s.frameId !== 0) return;
-  if (m.notion === "settings") {
-    chrome.runtime.openOptionsPage();
-    reply(true);
-    return;
+  if(m.notion==="choose"){
+    PFProfiles.choose(m.destination).then(state=>reply(PFProfiles.summary(state)),e=>reply({error:e.message}));
+    return true;
   }
-  if (m.notion === "sync" && Array.isArray(m.pins) && m.pins.length) {
-    pushPins(m, s.tab.id);
-    reply(true);
-    return;
+  if(m.notion==="sync" && Array.isArray(m.pins) && m.pins.length){
+    pushPins(m,s.tab.id);
+    reply(true);return;
   }
 });

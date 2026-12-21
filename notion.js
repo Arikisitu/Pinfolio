@@ -79,7 +79,7 @@ const NS = (() => {
     return source;
   }
   let next = 0;
-  async function request(token, path, body, method = body ? "POST" : "GET") {
+  async function request(token, path, body, method = body ? "POST" : "GET", apiVersion = version) {
     const canRetry = !body || path.endsWith("/query");
     for (let attempt = 0; attempt < 4; attempt++) {
       const now = Date.now(),
@@ -93,7 +93,7 @@ const NS = (() => {
           credentials: "omit",
           redirect: "error",
           headers: {
-            "Notion-Version": version,
+            "Notion-Version": apiVersion,
             Authorization: "Bearer " + token,
             "Content-Type": "application/json",
           },
@@ -141,7 +141,7 @@ const NS = (() => {
     if (mode === "direct") {
       const page = await request(token, "pages/" + id);
       await request(token, "blocks/" + id + "/children?page_size=100");
-      return { token, id: page.id, mode: "direct", name: "Single-page media", url: page.url || "" };
+      return { token, id: page.id, mode: "direct", name: pageTitle(page), url: page.url || "" };
     }
     let source, db;
     if (mode === "new") {
@@ -180,6 +180,167 @@ const NS = (() => {
       url: db?.url || source.url || "",
     };
   }
+  // Discovery is read-only and scoped strictly to this page's inline databases.
+  // Views endpoints require a newer version than our established block/write API.
+  const viewsVersion = "2026-03-11";
+  const uuid = /^[0-9a-f]{8}-?[0-9a-f]{4}-?[0-9a-f]{4}-?[0-9a-f]{4}-?[0-9a-f]{12}$/i;
+  const sameId = (a, b) => typeof a === "string" && typeof b === "string" &&
+    a.replaceAll("-", "").toLowerCase() === b.replaceAll("-", "").toLowerCase();
+  const objectTitle = (items) => Array.isArray(items)
+    ? items.map(t => t.plain_text || t.text?.content || "").join("").trim().slice(0, 140) : "";
+  const pageTitle = (page) => objectTitle(Object.values(page.properties || {}).find(p=>p.type==="title")?.title) ||
+    objectTitle(page.title) || "Notion page";
+  const viewGet = (token, id) => request(token, "views/" + id, undefined, "GET", viewsVersion);
+  const propertyMatches = (filter, source, name) => {
+    if (filter.property === name) return true;
+    const id = source.properties?.[name]?.id;
+    if (typeof id !== "string" || typeof filter.property !== "string") return false;
+    const forms=value=>{
+      const result=[value];
+      for(let i=0;i<2;i++) try {
+        const next=decodeURIComponent(result.at(-1));
+        if(next===result.at(-1)) break;
+        result.push(next);
+      }catch{break;}
+      return result;
+    };
+    const expected=forms(id);
+    return forms(filter.property).some(v=>expected.includes(v));
+  };
+  function exactViewRoute(view, source) {
+    const tests = [];
+    function collect(f) {
+      if (!f || typeof f !== "object" || Array.isArray(f)) return false;
+      if (Array.isArray(f.and)) return !f.or && !!f.and.length && f.and.every(collect);
+      if (f.or || !f.property || !f.select || Object.keys(f.select).length !== 1 || typeof f.select.equals !== "string") return false;
+      tests.push(f);
+      return true;
+    }
+    if (!collect(view.filter)) return null;
+    if (view.quick_filters != null) {
+      if (typeof view.quick_filters !== "object" || Array.isArray(view.quick_filters)) return null;
+      for (const [property, filter] of Object.entries(view.quick_filters)) if (!collect({...filter, property})) return null;
+    }
+    let board, media;
+    for (const f of tests) {
+      const value = f.select.equals;
+      if (propertyMatches(f, source, "Board")) {
+        if (!value.trim() || value !== value.trim() || (board && board !== value)) return null;
+        if (!(source.properties.Board.select?.options || []).some(o=>o.name === value)) return null;
+        board = value;
+      } else if (source.properties.Type?.type === "select" && propertyMatches(f, source, "Type")) {
+        if (!["Image","Video"].includes(value) || (media && media !== value)) return null;
+        media = value;
+      } else return null;
+    }
+    return board ? {board, media:media || ""} : null;
+  }
+  async function discover(token, link, limit = 30) {
+    if (!token || /\s/.test(token)) throw Error("Enter your Notion connection secret.");
+    const cap = Math.min(30, Math.max(1, Number.isInteger(limit) ? limit : 30));
+    const id = parseId(link), page = await request(token, "pages/" + id);
+    const items = [], checkedSources = new Map(), visited = new Set();
+    let truncated = false, partial = false, scans = 0;
+    const limited = () => { if (items.length < cap) return false; truncated = true; return true; };
+    const soft = e => [400,403,404].includes(e.status);
+    async function each(path, action, apiVersion = version) {
+      let cursor; const cursors = new Set();
+      do {
+        if (limited()) return;
+        if (++scans > 150) { truncated = true; return; }
+        const u = path + (path.includes("?") ? "&" : "?") + "page_size=100" +
+          (cursor ? "&start_cursor=" + encodeURIComponent(cursor) : "");
+        const res = await request(token, u, undefined, "GET", apiVersion);
+        if (!Array.isArray(res.results)) { partial = true; return; }
+        for (const b of res.results) {
+          if (limited()) return;
+          await action(b);
+        }
+        cursor = res.has_more ? res.next_cursor : null;
+        if (res.has_more && (!cursor || cursors.has(cursor))) { partial = true; return; }
+        if (cursor) cursors.add(cursor);
+      } while (cursor);
+    }
+    async function schemaFor(sourceId) {
+      if (!uuid.test(sourceId || "")) return {reason:"No accessible Pins data source."};
+      if (!checkedSources.has(sourceId)) {
+        const pending = (async()=>{
+          let source;
+          try { source = await request(token, "data_sources/" + sourceId); }
+          catch(e) { if (soft(e)) return {reason:"Notion did not grant access to the data source."}; throw e; }
+          try { return {source: checkSchema(source)}; }
+          catch { return {reason:"Navigation-only or incompatible with the Pins schema."}; }
+        })();
+        checkedSources.set(sourceId,pending);
+      }
+      return checkedSources.get(sourceId);
+    }
+    async function scanDatabase(block) {
+      const dbId = block.id;
+      let db;
+      try { db = await request(token,"databases/" + dbId); }
+      catch(e) { if (!soft(e)) throw e; }
+      if (db && db.is_inline === false && sameId(db.id,dbId)) return; // no separate full-page database traversal
+      const dbTitle = objectTitle(db?.title) || block.child_database?.title?.slice(0,140) || "Inline database";
+      const sources = db?.data_sources || [];
+      const dsId = sources.length===1 ? sources[0].id : null;
+      const d = await schemaFor(dsId);
+      const entry={kind:"database",name:dbTitle,sourceId:d.source ? dsId : "",reason:d.source ? "" : d.reason};
+      items.push(entry);
+      if (limited()) return;
+      try {
+        await each("views?database_id=" + encodeURIComponent(dbId), async brief => {
+          if (!uuid.test(brief.id || "")) { partial = true; return; }
+          let view = brief;
+          if (!Object.hasOwn(view,"filter") || !view.name || !view.type) {
+            try { view = await viewGet(token,brief.id); }
+            catch(e) {
+              if (!soft(e)) throw e;
+              partial = true;
+              if (brief.type === "gallery") items.push({kind:"gallery",name:brief.name || "Unavailable gallery",
+                databaseName:dbTitle,reason:"Notion did not expose this gallery's settings.",directName:brief.name || ""});
+              return;
+            }
+          }
+          if (view.type !== "gallery") return;
+          if (!sameId(view.parent?.database_id, dbId)) { partial = true; return; }
+          const name = typeof view.name === "string" ? view.name.trim().slice(0,140) : "";
+          if (!name) { partial = true; return; }
+          const s = await schemaFor(view.data_source_id);
+          const route = s.source && exactViewRoute(view,s.source);
+          items.push({kind:"gallery",name,databaseName:dbTitle,directName:name,
+            sourceId:route ? view.data_source_id : "", viewId:route ? view.id : "",
+            board:route?.board || "", media:route?.media || "",
+            reason:route ? "" : s.reason || "Needs an exact Board filter and, optionally, Type = Image or Video."});
+        },viewsVersion);
+      } catch (e) {
+        if (!soft(e)) throw e;
+        partial = true; entry.viewsRestricted=true;
+      }
+    }
+    async function scan(parent) {
+      if (!uuid.test(parent || "") || visited.has(parent)) return;
+      visited.add(parent);
+      await each("blocks/" + parent + "/children",async block=>{
+        if (!uuid.test(block.id || "")) { partial=true; return; }
+        if (block.type==="column_list" || block.type==="column") await scan(block.id);
+        else if (block.type==="child_database") await scanDatabase(block);
+        else if (block.type==="unsupported") partial=true;
+      });
+    }
+    await scan(id);
+    return {pageName:pageTitle(page),items,truncated,partial};
+  }
+  async function validateView(config) {
+    if (!uuid.test(config.viewId || "") || !uuid.test(config.id || "")) throw Error("Reconnect this gallery.");
+    const [view,source] = await Promise.all([viewGet(config.token,config.viewId),
+      request(config.token,"data_sources/"+config.id)]);
+    const route = view.type==="gallery" && sameId(view.data_source_id,config.id) && exactViewRoute(view,checkSchema(source));
+    if (!route || route.board !== config.viewBoard || route.media !== config.viewMedia)
+      throw Error("This gallery's source or filter changed. Discover it again before syncing.");
+    return source;
+  }
+
   function card(s, pin, board, identity, uploadId) {
     const id = pin.id,
       link = "https://www.pinterest.com/pin/" + id + "/",
@@ -248,7 +409,7 @@ const NS = (() => {
   ) {
     if (config.mode === "direct") return syncDirect(config, batches, notify, check, uploadVideo);
     const api = (path, body) => request(config.token, path, body);
-    const s = checkSchema(await api("data_sources/" + config.id));
+    const s = config.viewId ? await validateView(config) : checkSchema(await api("data_sources/" + config.id));
     const known = new Set(),
       aliases = new Map();
     const keys = (name, id, img) =>
@@ -294,8 +455,8 @@ const NS = (() => {
       total: batches.reduce((n, x) => n + x.pins.length, 0),
     };
     for (const batch of batches) {
-      const identity = aliases.get(norm(batch.board)) || {};
-      const board = identity.name || boardName(batch.board);
+      const identity = aliases.get(norm(config.viewBoard || batch.board)) || {};
+      const board = config.viewBoard || identity.name || boardName(batch.board);
       for (const pin of batch.pins) {
         await check();
         if (!/^(?:\d{1,32}|e1_[A-Za-z0-9_-]{20,200})$/.test(pin.id))
@@ -497,5 +658,5 @@ const NS = (() => {
     }
     return stats;
   }
-  return { sync, connect, boardName, parseId, card, request };
+  return { sync, connect, boardName, parseId, card, request, discover, validateView };
 })();

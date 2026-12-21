@@ -8,7 +8,7 @@
 
 [Download this source build](https://github.com/Arikisitu/Pinfolio/archive/refs/heads/main.zip) · [Install](#1-download-and-install) · [Notion setup](#2-create-the-notion-integration) · [Privacy](PRIVACY.md)
 
-**3.2.0:** Direct mode can import into an ordinary Notion page. It creates category headings only when needed; no pre-made toggle, gallery or database is required.
+**3.3.0:** Save and switch multiple Notion destinations, discover inline databases and gallery tabs, and still import into ordinary Notion pages. It creates category headings only when needed; no pre-made toggle, gallery or database is required.
 
 This unpacked extension runs locally. It has no subscriptions, trial timer, registrations, license checks, daily quotas or paid features. It requires no Pin Kit account or software. Keep the extracted folder to continue using this version. Pinterest and browser updates may affect compatibility.
 
@@ -21,9 +21,22 @@ This unpacked extension runs locally. It has no subscriptions, trial timer, regi
 4. In Chrome, enter `chrome://extensions` in the address bar (Brave: `brave://extensions`).
 5. Turn on **Developer mode** in the top-right corner. Disable any previous Pinfolio copies to avoid duplicate controls. Keep the old folder until the new version is tested.
 6. Click **Load unpacked**, select the extracted extension folder and click **Select Folder**.
-7. Check the extension card shows **Pinfolio** (**3.2.0** or newer). Click the puzzle-piece icon, then the pin next to Pinfolio to keep it on the toolbar.
+7. Check the extension card shows **Pinfolio** (**3.3.0** or newer). Click the puzzle-piece icon, then the pin next to Pinfolio to keep it on the toolbar.
 8. Open Pinterest, sign in normally, and refresh the page. If prompted, give Pinfolio site access. Click its toolbar icon to open the picker.
 9. To update an existing unpacked installation in place, back up its folder, extract the new files into that folder and use the extension card's **Reload** button; refresh Pinterest. Loading into a separate directory may require reconnecting Notion.
+
+### Save and switch destinations
+
+1. Open the gear beside **Sync to Notion** and unlock if prompted. Choose **Add destination**. You can reuse the active destination's integration secret by leaving the secret field blank, or type a different integration secret.
+2. For a normal page choose **Direct media in a single Notion page**, paste that page's link, and choose **Add page**. For an existing Pins database choose **Use an existing Pins database** and paste the source link or ID. Enter an optional custom label to tell similar names apart.
+3. Back in the Pinterest picker, choose the saved **Notion destination** before clicking **Sync to Notion**. A running batch stays with the destination you chose at the start. Switching does not disconnect any other saved destination.
+4. An optional private passphrase stores the complete destination list encrypted on this device. With no passphrase, it lasts for the browser session. The older single saved connection still works after unlocking; the catalog is migrated the next time you explicitly add a destination. The picker switch applies in the current session.
+
+### Discover a page's inline databases and gallery tabs
+
+1. Paste the parent page's link in Direct mode and click **Find inline databases & gallery tabs**. The integration must be connected to that page and any sources it should read. Pinfolio checks the page and its columns and displays up to 30 database/gallery entries; it never opens child pages or changes existing views.
+2. Select a discovered item. **Add database/gallery destination** adds a compatible Pins source. A gallery must have an exact **Board** filter, optionally with **Type = Image** or **Type = Video**. Pinfolio uses the source's validated schema and the precise Board value, and checks for gallery filter or source changes before syncing. The first write still requires the integration's Insert permission.
+3. For a navigation-only gallery, **Use tab name as direct category** saves the tab title as a category on this same parent page. Pinfolio adds native media blocks there, not gallery cards. It never writes to an incompatible navigation database. If Notion doesn't expose a tab, you can still add the parent page directly or enter the exact compatible Pins source manually.
 
 ### Direct single-page mode (no gallery setup)
 
@@ -119,6 +132,7 @@ Linux tests use Node.js 22+, Python 3, Playwright, Pillow, /usr/bin/chromium and
 ```sh
 node tests/worker.cjs
 node tests/direct.cjs
+node tests/destinations.cjs
 python tests/notion.py
 python tests/picker.py
 python tests/gallery.py

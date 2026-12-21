@@ -123,4 +123,4 @@ chrome.runtime.onMessage.addListener((m, s, reply) => {
   }
 });
 
-importScripts("notion.js", "sync-worker.js");
+importScripts("notion.js", "profiles.js", "sync-worker.js");

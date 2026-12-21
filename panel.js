@@ -75,7 +75,7 @@
  @media(max-height:560px){aside{overflow:auto}main{min-height:180px}}
  #notion{color:#fff;background:light-dark(#21191e,#543946);font-size:13px;padding:10px 13px}
  #category{background:var(--surface);width:145px;height:36px;border:1px solid var(--line);padding:5px 9px;border-radius:10px;cursor:text;font-size:13px}
- #prefs{padding:9px}#actionsNotion{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+ #prefs{padding:9px}#pfDestination{max-width:170px;height:36px;border:1px solid var(--line);background:var(--surface);color:var(--ink);border-radius:9px;padding:4px;cursor:pointer}#actionsNotion{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
  @media(max-width:680px){#category{width:100px}#copy,#meta{font-size:11px}#actionsNotion{width:100%}#notion{margin-left:auto}}
  </style>
  <div id="mask" hidden><aside role="dialog" aria-modal="true" aria-labelledby="board">
@@ -83,7 +83,7 @@
  <nav><button>All</button><button>Photos</button><button>Videos</button><label><input type="checkbox" id="include">Include metadata <span>JSON + CSV</span></label></nav>
  <section><div class="pair"><b id="total"></b><button id="all">Select all</button><button id="none">Unselect all</button></div>
  <div class="actions"><button id="save" title="Download separate files">Save files</button><button id="zip" class="primary"></button><button id="pdf" class="primary"></button></div></section>
- <main></main><footer><small id="load"></small><button id="stop" hidden>Stop loading</button><div id="actionsNotion"><input type="text" id="category" maxlength="95" aria-label="Notion board name" title="Notion board name"><button id="notion">Sync to Notion</button><button id="prefs" title="Notion settings and automatic backup" aria-label="Notion settings">⚙</button></div><button id="meta">Metadata</button><button id="copy">${icon("copy", 15)} Copy link</button></footer></aside></div>
+ <main></main><footer><small id="load"></small><button id="stop" hidden>Stop loading</button><div id="actionsNotion"><select id="pfDestination" aria-label="Notion destination" title="Choose a saved Notion destination"></select><input type="text" id="category" maxlength="95" aria-label="Notion board name" title="Notion board name"><button id="notion">Sync to Notion</button><button id="prefs" title="Add or manage Notion destinations" aria-label="Notion settings">⚙</button></div><button id="meta">Metadata</button><button id="copy">${icon("copy", 15)} Copy link</button></footer></aside></div>
  <div id="hover" hidden><button id="look" aria-label="Preview">${icon("eye")}</button><button id="one" aria-label="Download pin">${icon("download")}</button></div>
  <output hidden><button id="dismiss" aria-label="Dismiss">${icon("close", 16)}</button><strong id="state"></strong><progress></progress><div id="errors"></div><div class="pair" id="commands"><button id="pause">Pause</button><button id="cancel">Cancel</button></div></output>
  <div hidden id="lightbox"><button id="back" aria-label="Close preview">${icon("close")}</button><img alt="Pin preview"></div>`;
@@ -453,6 +453,7 @@
   }
   const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
   function openPicker(job) {
+    refreshNotionDestinations();
     scan();
     hover.hidden = true;
     mask.hidden = false;
@@ -464,6 +465,31 @@
     $("#close").focus({ preventScroll: true });
     if (boardPage && (!expected || pins.size < expected)) loadBoard(job);
     else if (job) start(job);
+  }
+  let notionDestinations=[], destinationRequest=0;
+  function activeNotionDestination() {
+    return notionDestinations.find(d=>d.id===$("#pfDestination").value);
+  }
+  function showNotionDestinations(list, selected) {
+    notionDestinations=Array.isArray(list)?list:[];
+    const options=notionDestinations.map(d=>new Option(d.label,d.id));
+    if(!options.length)options.push(new Option("Add or unlock Notion…",""));
+    else options.push(new Option("+ Add destination…","__add"));
+    $("#pfDestination").replaceChildren(...options);
+    $("#pfDestination").value=notionDestinations.some(d=>d.id===selected)?selected:(notionDestinations[0]?.id||"");
+    controls();
+  }
+  async function refreshNotionDestinations(message={notion:"destinations"}) {
+    const seq=++destinationRequest;
+    try{
+      const data=await chrome.runtime.sendMessage(message);
+      if(seq!==destinationRequest)return;
+      if(data?.error)throw Error(data.error);
+      showNotionDestinations(data?.destinations,data?.active);
+    }catch{
+      if(seq!==destinationRequest)return;
+      showNotionDestinations([],"");
+    }
   }
   function controls() {
     const rows = visible(),
@@ -477,9 +503,14 @@
       category.dataset.route = path;
       category.value = category.defaultValue = boardPage ? board : "Inbox";
     }
-    category.disabled = locked;
+    const destination=activeNotionDestination();
+    category.disabled = locked || !!destination?.board;
+    if(destination?.board) category.value=destination.board;
+    else if(category.dataset.routedBoard) category.value=category.defaultValue;
+    category.dataset.routedBoard=destination?.board||"";
+    $("#pfDestination").disabled=locked;
     $("#notion").disabled = locked || !n || !category.value.trim();
-    $("#notion").title = "Send " + n + " selected pins to your Notion database";
+    $("#notion").title = "Send " + n + " selected pins to " + (destination?.label||"Notion");
     $("#total").textContent = n + " / " + rows.length + " pins selected";
     $("#all").disabled = n === rows.length || locked;
     $("#none").disabled = !n || locked;
@@ -719,6 +750,7 @@
         job === "Notion"
           ? {
               notion: "sync",
+              destination: activeNotionDestination()?.id,
               jobId,
               board: name,
               pins: batch.map((p) => ({
@@ -757,8 +789,23 @@
   };
   $("#prefs").onclick = () =>
     chrome.runtime.sendMessage({ notion: "settings" });
-  $("#notion").onclick = () =>
+  $("#notion").onclick = () => {
+    if(!activeNotionDestination()){
+      chrome.runtime.sendMessage({notion:"settings"});
+      return;
+    }
     start("Notion", chosen(), $("#category").value.trim());
+  };
+  $("#pfDestination").onchange=()=>{
+    const chosen=$("#pfDestination").value;
+    if(chosen==="__add"){
+      chrome.runtime.sendMessage({notion:"settings"});
+      refreshNotionDestinations();
+    } else if(chosen) refreshNotionDestinations({notion:"choose",destination:chosen});
+    controls();
+  };
+  window.addEventListener("focus",()=>refreshNotionDestinations());
+  refreshNotionDestinations();
   $("#dismiss").onclick = () => (toast.hidden = true);
   for (const [id, job] of Object.entries({
     save: "Save",

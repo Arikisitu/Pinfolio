@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Pinfolio",
-  "version": "3.2.0",
+  "version": "3.3.0",
   "description": "Save pins, images, videos, ZIPs and PDFs from Pinterest. Sync selected pins to your own Notion database.",
   "icons": {
     "16": "16.png",
