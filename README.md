@@ -1,6 +1,6 @@
 # Pinfolio
 
-**3.1 · Native MP4** — Download Pinterest media in Chrome or Brave and send selected pins to a Notion database you control.
+**3.2 · Single-page media & native MP4** — Download Pinterest media in Chrome or Brave and send selected pins to a Notion database you control.
 
 [Download the extension ZIP](https://github.com/Arikisitu/Pinfolio/archive/refs/heads/main.zip) · [Connect Notion](#connect-notion) · [Privacy](PRIVACY.md)
 
@@ -15,9 +15,18 @@ This unpacked extension runs locally. It has no subscriptions, trial timer, regi
 4. In Chrome, enter `chrome://extensions` in the address bar (Brave: `brave://extensions`).
 5. Turn on **Developer mode** in the top-right corner. Disable any previous Pinfolio copies to avoid duplicate controls. Keep the old folder until the new version is tested.
 6. Click **Load unpacked**, select the extracted extension folder and click **Select Folder**.
-7. Check the extension card shows **Pinfolio 3.1.0**. Click the puzzle-piece icon, then the pin next to Pinfolio to keep it on the toolbar.
+7. Check the extension card shows **Pinfolio 3.2.0**. Click the puzzle-piece icon, then the pin next to Pinfolio to keep it on the toolbar.
 8. Open Pinterest, sign in normally, and refresh the page. If prompted, give Pinfolio site access. Click its toolbar icon to open the picker.
 9. To update an existing unpacked installation in place, back up its folder, extract the new files into that folder and use the extension card's **Reload** button; refresh Pinterest. Loading into a separate directory may require reconnecting Notion.
+
+### Recommended: direct single-page mode
+1. Create a Pinterest page in Notion. Add category dropdowns (toggle blocks or toggle headings) named **Video Pinterest**, **Wallpapers Only**, and others matching your boards. Two columns are supported.
+2. Share the actual page with your internal connection using **••• → Connections**. Enable Read, Insert and Update content in the integration settings (see below).
+3. Copy the Pinterest page link. In Pinfolio settings, disconnect/forget the old database connection if connected; this does not delete existing records.
+4. Choose **Direct media in a single Notion page**, paste the page link, supply the integration secret and an optional 12+ character private passphrase. Click **Connect page** and allow api.notion.com.
+5. Open Pinterest, select pins, set the footer board name to the exact category name and click **Sync to Notion**. All videos are routed to Video Pinterest, irrespective of board. Photos appear only in their chosen category. No gallery cards, pin pages or captions are created.
+6. Each category shows at most 12 media blocks before a nested **Read more** dropdown. Further batches of 12 receive further nested dropdowns. Existing items are preserved; the duplicate check uses source image URLs and a local block-ID index for videos. Cross-device video deduplication is limited if the filename isn't available.
+7. Test one image, one short MP4, then sync 13 images to verify Read more. Existing database mode remains optional; only choose it for a database-based layout.
 
 ### 2. Create the Notion integration
 1. Sign in to Notion and open [My integrations](https://www.notion.so/my-integrations).
@@ -55,22 +64,16 @@ Use a single canonical Pins data source. In the dashboard, create linked views o
 - **Empty gallery after successful insert:** check the board name and Type filters, and Preview or cover setting.
 - **Video unavailable:** open the original pin, refresh, confirm that video is playable and permitted, then retry. If no compatible MP4 fits the Notion limit, sync reports failure.
 - **Duplicate:** records previously imported as links/embeds are not automatically converted. Review any legacy record before removing it or reimporting.
-- **Old RSS sync:** keep the optional backup list empty, click Save backup settings; disable independent old scheduled GitHub jobs if present.
+- **Old RSS sync:** browser RSS scheduling was removed; disable independent old scheduled GitHub jobs if present.
 - **Cannot install:** check Developer mode, select the folder containing manifest.json and review any extension error. Managed browsers may prohibit unpacked extensions.
 
 The importer reads existing records and creates missing pages. It never edits or deletes existing Notion pages. Each selection sends pin metadata, a cover reference where available, and a link to the original. Numeric image pin IDs also get an official Pinterest embed. For selected videos the extension downloads a playable MP4, uploads the bytes directly to Notion, and creates a native video block plus the original link. It tries compatible renditions within the workspace's file-size limit; unavailable or oversized videos are reported as failures, never saved as placeholders. Existing rows are not retroactively converted. Preview uses the poster where the database has a compatible Preview files property. A carousel gets one page for the pin. Duplicates are matched within each board by pin ID or the same Pinterest CDN image identifier across sizes. Simultaneous imports from another device or external service can still race. A stopped sync keeps pages already inserted. Re-run to pick up missing pins.
 
 **Existing database schema** — Name (title), Pin ID (text), Board (select), Pinterest Link (URL) and Image URL (URL). Optional compatible properties include Board ID and RSS Board (text), Description (text), Type (select), Saved (date), Video reference, Pinterest Widget and Post link added (URL). When available, existing Board ID and RSS Board values are reused. Pinfolio never changes the schema of an existing database.
 
-## Optional 15-minute RSS backup
+## Manual sync only
 
-Open the gear after connecting. Add one public board URL and its exact display name per line. For example, replace the example account and board below with yours.
-
-```text
-https://www.pinterest.com/username/board-name/ | Board name
-```
-
-Choose **Save backup settings**, then **Check saved boards now**. Clear the list and save to stop. If you reopen encrypted settings, lock and unlock to change the list. Checks run in the browser while unlocked. Sleep or browser scheduling can delay them. A backup imports recent public feed entries, including entries you did not select. RSS cannot recover all historical pins or private boards. Use manual board sync for older pins. Existing third-party RSS jobs run independently.
+Browser RSS scheduling was removed. Disable any independent legacy jobs separately.
 
 ## Download a board or section
 
