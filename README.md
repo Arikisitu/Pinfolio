@@ -1,30 +1,64 @@
 # Pinfolio
 
-**3.0 · Red Lily** — Download Pinterest media in Chrome or Brave and send selected pins to a Notion database you control.
+**3.1 · Native MP4** — Download Pinterest media in Chrome or Brave and send selected pins to a Notion database you control.
 
-[Download the extension ZIP](https://github.com/Arikisitu/Pinfolio/archive/refs/tags/v3.0.0.zip) · [Connect Notion](#connect-notion) · [Privacy](PRIVACY.md)
+[Download the extension ZIP](https://github.com/Arikisitu/Pinfolio/archive/refs/heads/main.zip) · [Connect Notion](#connect-notion) · [Privacy](PRIVACY.md)
 
 This unpacked extension runs locally. It has no subscriptions, trial timer, registrations, license checks, daily quotas or paid features. It requires no Pin Kit account or software. Keep the extracted folder to continue using this version. Pinterest and browser updates may affect compatibility.
 
-## Install or upgrade
+## Step-by-step setup (Windows, Chrome or Brave)
 
-1. Extract the ZIP to a permanent folder.
-2. Open chrome://extensions or brave://extensions. Disable the old Pinfolio and other Pinterest downloaders if they add duplicate controls.
-3. Enable Developer mode. Select Load unpacked and choose the folder that directly contains manifest.json.
-4. Pin Pinfolio to your toolbar, allow site access on Pinterest and refresh any open Pinterest tabs once. A managed browser may restrict installation.
+### 1. Download and install
+1. Click the ZIP link above and save the archive.
+2. Right-click the ZIP in File Explorer → **Extract All**. Keep the folder somewhere permanent (not a temporary downloads folder).
+3. Open the extracted folder and locate **manifest.json**. Choose the folder containing that file, not its parent.
+4. In Chrome, enter `chrome://extensions` in the address bar (Brave: `brave://extensions`).
+5. Turn on **Developer mode** in the top-right corner. Disable any previous Pinfolio copies to avoid duplicate controls. Keep the old folder until the new version is tested.
+6. Click **Load unpacked**, select the extracted extension folder and click **Select Folder**.
+7. Check the extension card shows **Pinfolio 3.1.0**. Click the puzzle-piece icon, then the pin next to Pinfolio to keep it on the toolbar.
+8. Open Pinterest, sign in normally, and refresh the page. If prompted, give Pinfolio site access. Click its toolbar icon to open the picker.
+9. To update an existing unpacked installation in place, back up its folder, extract the new files into that folder and use the extension card's **Reload** button; refresh Pinterest. Loading into a separate directory may require reconnecting Notion.
 
-## Connect Notion
+### 2. Create the Notion integration
+1. Sign in to Notion and open [My integrations](https://www.notion.so/my-integrations).
+2. Choose **New integration** (or use your existing internal Pinfolio integration). Name it Pinfolio.
+3. Choose the correct workspace and **Internal** connection type.
+4. Under **Capabilities**, enable **Read content**, **Insert content**, and **Update content**. These permit duplicate checks, file uploads and new board select options. No user information permission is necessary for this workflow.
+5. Save the configuration. Open **Configuration** and copy the internal integration secret using **Show/Copy**. Do not paste the secret into GitHub, chat, Pinterest, or screenshots.
 
-Each user connects their own workspace. No GitHub account, shared credentials or hosted relay is needed. The connection is optional. Workspace admins may restrict creation of internal connections.
+### 3. Share and connect a database
+1. Open the actual Pins database in Notion, not its dashboard or a filtered board page. Click **••• → Connections → Connect to**, select your integration and confirm. If you have no database yet, share an empty parent page instead.
+2. For an existing database, verify the required properties below and add **Type** (Select: Image, Video, Pin) and **Preview** (Files & media) to support separate image and video galleries.
+3. Copy the database link via **Share → Copy link** or copy its data source ID. If the link refers to a filtered view, use the source database ID instead.
+4. Return to Pinterest. Click Pinfolio, then the gear beside **Sync to Notion**. Alternatively open extension details → **Extension options**.
+5. In **Destination**, choose **Use an existing Pins database** for an existing workspace, or **Create a Pins database inside a page** if starting fresh.
+6. Enter the source database link/ID (existing) or the shared parent page link (new).
+7. Paste the **Internal connection secret** into its password field.
+8. Set **Local passphrase** to a private phrase of at least 12 characters for encrypted storage, or leave blank for session-only use. Pinfolio never shares the passphrase.
+9. Click **Connect database** (existing) or **Create database & connect** (new), and choose **Allow** when Chrome asks for api.notion.com access. Verify the options page shows **Notion connected**.
+10. After restarting Chrome, use the gear → enter your passphrase → **Unlock**. If you forgot the passphrase, use **Forget connection** and reconnect; existing Notion records are preserved.
 
-1. In the Pinterest picker, click the gear beside **Sync to Notion**, or open **Extension options** from the browser. Only enter secrets on Pinfolio's own extension page.
-2. At [Notion connections](https://www.notion.so/my-integrations), create an **internal** connection for your workspace. Give it Read content and Insert content capabilities. Notion may require Update content to add new select options. You can instead pre-create those options.
-3. Share just the target database or a dedicated empty parent page with that connection using **••• → Connections** in Notion.
-4. Choose **Create a Pins database** and paste the parent page link. If you already use a compatible database, choose **Use an existing Pins database** and paste its database link or data source ID. A dashboard page link is different from a database link.
-5. Enter the internal connection secret and allow access to api.notion.com. With a local passphrase of at least 12 characters, the settings are saved encrypted on this device. Unlock after browser restart. Without a passphrase, settings last for this browser session.
-6. Return to Pinterest. Open a board, click **Select Pins**, check the selection and the board name in the footer, then click **Sync to Notion**. On a single pin or feed, edit the default Inbox label to categorize it. Start with a single pin to verify your destination. For a gallery in Notion, set card preview to Page cover.
+### 4. Set up separate media views (optional)
+Use a single canonical Pins data source. In the dashboard, create linked views of that source, not separate databases. A photo board view filters **Board = exact board name** AND **Type = Image**. A separate video view filters **Type = Video** across all boards. For image-led galleries, use **Preview** or **Page cover** as card preview, **Small** cards, **Contain** for full images, and hide other card properties. A thumbnail on a video card is only a poster; open the record to play the real uploaded video. Notion's own gallery options determine the number of cards initially displayed.
 
-The importer reads existing records and creates missing pages. It never edits or deletes existing Notion pages. Each selection sends pin metadata, a cover reference where available, and a link to the original. Numeric pin IDs also get an official Pinterest embed. Videos use references. No video binaries are uploaded. A carousel gets one page for the pin. Duplicates are matched within each board by pin ID or the same Pinterest CDN image identifier across sizes. Simultaneous imports from another device or external service can still race. A stopped sync keeps pages already inserted. Re-run to pick up missing pins.
+### 5. First sync (one photo, one video)
+1. Open a Pinterest board you have permission to save. Click **Select Pins** or the Pinfolio toolbar icon. Wait for discovery to finish.
+2. Choose **Photos**, then **Unselect all** and select one photo. Check the board name at the bottom matches the intended Notion category.
+3. Click **Sync to Notion** and wait for the added/skipped/unavailable summary. Confirm that the new photo appears in its Notion board view.
+4. Repeat with **Videos**, selecting one short accessible MP4. Wait for **Downloading MP4** and **Uploading MP4**. Open the resulting Notion record and play the native video. It should contain an actual uploaded video block, not a Pinterest embed.
+5. Repeat the same selection: the duplicate should be skipped. Then try a larger batch. Failed video imports create no placeholder; reattempt after refreshing the pin or choosing compatible media.
+6. Uploads respect the workspace file-size limit (free plans generally restrict files to 5 MB). Compatible smaller MP4 renditions may be selected. Files above 20 MiB use multipart upload when the workspace permits. Pinfolio does not re-encode videos or bypass protected streams.
+
+### 6. Troubleshooting
+- **Cannot connect:** check integration workspace, permission capabilities, and the source database's connection sharing.
+- **Missing destination:** verify the actual data source ID, not a dashboard or view ID.
+- **Empty gallery after successful insert:** check the board name and Type filters, and Preview or cover setting.
+- **Video unavailable:** open the original pin, refresh, confirm that video is playable and permitted, then retry. If no compatible MP4 fits the Notion limit, sync reports failure.
+- **Duplicate:** records previously imported as links/embeds are not automatically converted. Review any legacy record before removing it or reimporting.
+- **Old RSS sync:** keep the optional backup list empty, click Save backup settings; disable independent old scheduled GitHub jobs if present.
+- **Cannot install:** check Developer mode, select the folder containing manifest.json and review any extension error. Managed browsers may prohibit unpacked extensions.
+
+The importer reads existing records and creates missing pages. It never edits or deletes existing Notion pages. Each selection sends pin metadata, a cover reference where available, and a link to the original. Numeric image pin IDs also get an official Pinterest embed. For selected videos the extension downloads a playable MP4, uploads the bytes directly to Notion, and creates a native video block plus the original link. It tries compatible renditions within the workspace's file-size limit; unavailable or oversized videos are reported as failures, never saved as placeholders. Existing rows are not retroactively converted. Preview uses the poster where the database has a compatible Preview files property. A carousel gets one page for the pin. Duplicates are matched within each board by pin ID or the same Pinterest CDN image identifier across sizes. Simultaneous imports from another device or external service can still race. A stopped sync keeps pages already inserted. Re-run to pick up missing pins.
 
 **Existing database schema** — Name (title), Pin ID (text), Board (select), Pinterest Link (URL) and Image URL (URL). Optional compatible properties include Board ID and RSS Board (text), Description (text), Type (select), Saved (date), Video reference, Pinterest Widget and Post link added (URL). When available, existing Board ID and RSS Board values are reused. Pinfolio never changes the schema of an existing database.
 
