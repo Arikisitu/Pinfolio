@@ -1,6 +1,6 @@
 # Privacy and permissions
 
-Pinfolio runs in your browser. It has no analytics, advertising, payment system, hosted backend or shared Notion credentials. GitHub hosts the code and downloads. Your sync data does not pass through GitHub.
+Pinfolio runs in your browser. During manual video sync, selected playable MP4 bytes are uploaded directly to Notion-managed storage using your local connection; no intermediary upload service is used. It has no analytics, advertising, payment system, hosted backend or shared Notion credentials. GitHub hosts the code and downloads. Your sync data does not pass through GitHub.
 
 - **Pinterest website access and scripting** let Pinfolio detect pins, show the picker and reconnect after extension reloads. It reads visible content and metadata in supported Pinterest tabs. For selected media it may request the pin page through your existing Pinterest session. It cannot read your password or export authentication cookies through the Chrome cookies API. Public feed and media requests omit credentials.
 - **Downloads and offscreen documents** save files and process media, archives, PDFs and feed XML locally. Downloads remain on your computer until you remove them.
