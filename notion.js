@@ -79,7 +79,7 @@ const NS = (() => {
     return source;
   }
   let next = 0;
-  async function request(token, path, body) {
+  async function request(token, path, body, method = body ? "POST" : "GET") {
     const canRetry = !body || path.endsWith("/query");
     for (let attempt = 0; attempt < 4; attempt++) {
       const now = Date.now(),
@@ -89,7 +89,7 @@ const NS = (() => {
       let r;
       try {
         r = await fetch(base + path, {
-          method: body ? "POST" : "GET",
+          method,
           credentials: "omit",
           redirect: "error",
           headers: {
@@ -138,6 +138,11 @@ const NS = (() => {
     if (!token || /\s/.test(token))
       throw Error("Enter your Notion connection secret.");
     const id = parseId(link);
+    if (mode === "direct") {
+      const page = await request(token, "pages/" + id);
+      await request(token, "blocks/" + id + "/children?page_size=100");
+      return { token, id: page.id, mode: "direct", name: "Single-page media", url: page.url || "" };
+    }
     let source, db;
     if (mode === "new") {
       const properties = Object.fromEntries(
@@ -241,6 +246,7 @@ const NS = (() => {
     check = async () => {},
     uploadVideo,
   ) {
+    if (config.mode === "direct") return syncDirect(config, batches, notify, check, uploadVideo);
     const api = (path, body) => request(config.token, path, body);
     const s = checkSchema(await api("data_sources/" + config.id));
     const known = new Set(),
@@ -330,6 +336,117 @@ const NS = (() => {
         stats.completed++;
         await notify(stats);
       }
+    }
+    return stats;
+  }
+
+  async function syncDirect(config, batches, notify, check, uploadVideo) {
+    const api = (path, body, method) => request(config.token, path, body, method);
+    const stats = {added:0, skipped:0, errors:[], completed:0, total:batches.reduce((n,b)=>n+b.pins.length,0)};
+    const label = b => (b[b.type]?.rich_text || []).map(t=>t.plain_text || t.text?.content || "").join("").trim();
+    const toggle = b => b.type === "toggle" || (/^heading_[123]$/.test(b.type) && b[b.type]?.is_toggleable);
+    const media = b => b.type === "image" || b.type === "video";
+    const normalize = value => String(value || "").toLowerCase().replace(/[^a-z0-9]/g,"");
+    const aliases = {flimmakingideas:"filmmakingideas",aithings:"randoms",placesvisitindia:"placestovisitindia"};
+    const key = value => aliases[normalize(value)] || normalize(value);
+    async function children(id) {
+      const all = []; let cursor;
+      do {
+        await check();
+        const result = await api("blocks/" + id + "/children?page_size=100" + (cursor ? "&start_cursor=" + encodeURIComponent(cursor) : ""));
+        all.push(...result.results);
+        cursor = result.has_more ? result.next_cursor : null;
+        if (result.has_more && !cursor) throw Error("Incomplete Notion block list");
+      } while (cursor);
+      return all;
+    }
+    async function append(id, block) {
+      const result = await api("blocks/" + id + "/children", {children:[block]}, "PATCH");
+      if (!result.results?.[0]?.id) throw Error("Notion did not confirm media block");
+      return result.results[0];
+    }
+    const sections = new Map();
+    async function scan(id) {
+      for (const b of await children(id)) {
+        if (b.type === "column_list" || b.type === "column") await scan(b.id);
+        else if (toggle(b) && label(b) && key(label(b)) !== "archive") {
+          const k = key(label(b));
+          if (sections.has(k)) throw Error("Duplicate category toggle: " + label(b));
+          sections.set(k,b);
+        }
+      }
+    }
+    await scan(config.id);
+    if (!sections.size) throw Error("Create category toggles on the destination Notion page first.");
+    const states = new Map(), indexKey = "directMedia:" + config.id;
+    const stored = (await chrome.storage.local.get(indexKey))[indexKey] || {};
+    async function stateFor(section) {
+      if (states.has(section.id)) return states.get(section.id);
+      const seen = new Set(), blocks = new Set(); let current = section.id, contents, depth = 0;
+      for (;;) {
+        if (++depth > 100) throw Error("Too many Read more levels");
+        contents = await children(current);
+        for (const b of contents.filter(media)) {
+          blocks.add(b.id);
+          const url = b[b.type]?.external?.url || b[b.type]?.file?.url || "";
+          if (b.type === "image") {
+            const tag = poster(url) || safeImage(url);
+            if (tag) seen.add("image:" + tag);
+          } else {
+            const match = url.match(/pinterest-(\d{1,32}|e1_[A-Za-z0-9_-]{20,200})\.mp4(?:[?&#/]|$)/i);
+            if (match) seen.add("pin:" + match[1]);
+          }
+        }
+        const more = contents.filter(b=>toggle(b) && label(b)==="Read more");
+        if (more.length > 1) throw Error("Duplicate Read more dropdown");
+        if (!more.length) break;
+        current = more[0].id;
+      }
+      for (const [pin, id] of Object.entries(stored[section.id] || {})) if (blocks.has(id)) seen.add("pin:" + pin);
+      const state = {seen, current, count:contents.filter(media).length};
+      states.set(section.id,state);
+      return state;
+    }
+    for (const batch of batches) for (const pin of batch.pins) {
+      await check();
+      try {
+        if (!/^(?:\d{1,32}|e1_[A-Za-z0-9_-]{20,200})$/.test(pin.id)) throw Error("Invalid pin ID");
+        const section = sections.get(pin.video ? "videopinterest" : key(batch.board));
+        if (!section) throw Error("No matching category. Enter an existing dropdown name as the board.");
+        const state = await stateFor(section);
+        const img = safeImage(pin.cover);
+        const imgTag = img && "image:" + (poster(img) || img);
+        if (state.seen.has("pin:"+pin.id) || (!pin.video && imgTag && state.seen.has(imgTag))) stats.skipped++;
+        else {
+          let block;
+          if (pin.video) {
+            if (!uploadVideo) throw Error("Manual Pinterest sync is required for MP4");
+            const uploadId = await uploadVideo(pin);
+            if (!uploadId) throw Error("MP4 upload not confirmed");
+            block = {object:"block",type:"video",video:{type:"file_upload",file_upload:{id:uploadId}}};
+          } else {
+            if (!img) throw Error("No compatible Pinterest image");
+            block = {object:"block",type:"image",image:{type:"external",external:{url:img}}};
+          }
+          await check();
+          if (state.count >= 12) {
+            const group = await append(state.current,{object:"block",type:"toggle",toggle:{rich_text:[text("Read more")]}});
+            state.current = group.id; state.count = 0;
+          }
+          const added = await append(state.current,block);
+          state.count++;
+          state.seen.add("pin:"+pin.id);
+          if (!pin.video && imgTag) state.seen.add(imgTag);
+          (stored[section.id] ||= {})[pin.id] = added.id;
+          stats.added++;
+          await chrome.storage.local.set({[indexKey]:stored});
+        }
+      } catch (e) {
+        await check();
+        stats.errors.push({link:"https://www.pinterest.com/pin/"+pin.id+"/",message:e.message});
+      }
+      stats.completed++;
+      await notify(stats);
     }
     return stats;
   }
