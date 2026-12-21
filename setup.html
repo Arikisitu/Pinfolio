@@ -199,19 +199,20 @@
         </ol>
         <label
           >Destination<select id="mode">
+            <option value="direct">Direct media in a single Notion page</option>
             <option value="new">Create a Pins database inside a page</option>
             <option value="existing">Use an existing Pins database</option>
           </select></label
         >
         <label
-          ><span id="targetLabel">Parent page link</span
+          ><span id="targetLabel">Pinterest page link</span
           ><input
             id="target"
             autocomplete="off"
             placeholder="Paste a Notion link or ID"
         /></label>
         <small id="hint"
-          >Choose a dedicated page you shared with the connection.</small
+          >Choose the shared page containing category dropdowns.</small
         >
         <label
           >Internal connection secret<input
@@ -229,34 +230,15 @@
           Pinfolio encrypts the connection on this device. Unlock once after
           each browser restart.</small
         ><br />
-        <button id="connect">Create database &amp; connect</button>
+        <button id="connect">Connect page</button>
       </section>
       <section id="connected" hidden>
         <h2 id="destination"></h2>
         <p>
           Open Pinterest, click Pinfolio, select pins and choose
-          <b>Sync to Notion</b>. Pinfolio adds missing pages only.
+          <b>Sync to Notion</b>. Direct mode appends images and uploaded MP4 videos under category dropdowns.
         </p>
-        <h2>Automatic backup · every 15 minutes</h2>
-        <p>
-          Optional. Enter one public board link per line, followed by a vertical
-          bar and its exact board name. Only recent pins in the RSS feed are
-          available. The browser must be running with Pinfolio unlocked.
-        </p>
-        <label
-          >Public boards<textarea
-            rows="4"
-            id="feeds"
-            placeholder="https://www.pinterest.com/username/board-name/ | Board name"
-          ></textarea>
-        </label>
-        <small
-          >Remove all lines and save to stop. Each feed sends recent pins to the
-          connected database, including pins you did not manually select.</small
-        ><br />
-        <button id="save">Save backup settings</button
-        ><button class="alt" id="run">Check saved boards now</button>
-        <small id="last"></small>
+        <p>Sync is manual. RSS backup has been removed.</p>
         <hr />
         <button id="lock" class="alt">Lock</button
         ><button id="disconnect" class="alt">Disconnect &amp; forget</button>
