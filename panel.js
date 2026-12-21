@@ -726,6 +726,7 @@
                 title: p.title.slice(0, 1900),
                 description: p.description.slice(0, 1900),
                 video: p.video,
+                sources: p.sources || [],
                 cover: [...p.images]
                   .filter((x) => x.url.startsWith("https://i.pinimg.com/"))
                   .sort((a, b) => b.width - a.width)[0]?.url,
