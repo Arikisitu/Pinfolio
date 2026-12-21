@@ -95,80 +95,13 @@ function controlSync(m, tab) {
   );
   return true;
 }
-async function refreshAlarm() {
-  const c = await getConnection();
-  if (c?.feeds?.length)
-    await chrome.alarms.create(backupAlarm, { periodInMinutes: 15 });
-  else await chrome.alarms.clear(backupAlarm);
-}
-async function readFeed(feed) {
-  const path = new URL(feed.url).pathname.replace(/\/$/, "");
-  if (!/^\/[\w.-]+\/[^/]+$/.test(path)) throw Error("Invalid board path");
-  const res = await fetch("https://www.pinterest.com" + path + ".rss", {
-    credentials: "omit",
-    signal: AbortSignal.timeout(20000),
-    redirect: "error",
-  });
-  if (!res.ok) throw Error("Feed returned HTTP " + res.status);
-  await ensureEngine();
-  const parsed = await chrome.runtime.sendMessage({
-    parseFeed: true,
-    xml: await res.text(),
-    path,
-  });
-  if (!parsed?.pins) throw Error("Feed unavailable or board did not match");
-  return { board: feed.board || parsed.title, pins: parsed.pins };
-}
-async function backup() {
-  if (running) return "A sync is already running.";
-  running = { backup: true };
-  let status;
-  try {
-    const c = await getConnection();
-    if (!c?.feeds?.length) {
-      await refreshAlarm();
-      return "Unlock Notion and choose boards first.";
-    }
-    const batches = [],
-      failed = [];
-    for (const feed of c.feeds) {
-      try {
-        batches.push(await readFeed(feed));
-      } catch {
-        failed.push(feed.board);
-      }
-    }
-    const result = batches.some((x) => x.pins.length)
-      ? await NS.sync(
-          c,
-          batches,
-          () => {},
-          async () => {
-            if ((await getConnection())?.id !== c.id)
-              throw Error("Connection changed. Backup stopped.");
-          },
-        )
-      : null;
-    status =
-      (result ? statsLine(result) : "No recent pins") +
-      (failed.length ? " · Unavailable feeds: " + failed.join(", ") : "");
-  } catch (e) {
-    status = e.message;
-  } finally {
-    running = null;
-  }
-  await session.set({
-    backupStatus: new Date().toLocaleString() + " · " + status,
-  });
-  return status;
-}
-chrome.alarms.onAlarm.addListener((a) => {
-  if (a.name === backupAlarm) backup();
-});
+async function refreshAlarm() { await chrome.alarms.clear(backupAlarm); }
 chrome.runtime.onStartup.addListener(refreshAlarm);
+chrome.runtime.onInstalled.addListener(refreshAlarm);
+refreshAlarm().catch(()=>{});
 chrome.runtime.onMessage.addListener((m, s, reply) => {
   if (s.url === chrome.runtime.getURL("setup.html") && m.setting) {
-    const task = m.setting === "run" ? backup() : refreshAlarm();
+    const task = refreshAlarm();
     task.then(
       (msg) => reply({ msg }),
       (e) => reply({ error: e.message }),
